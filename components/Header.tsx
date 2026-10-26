@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { getSession } from "@/lib/supabase/server";
+import { signOut } from "@/app/actions";
+
+export default async function Header({ active }: { active?: "catalog" | "my" | "admin" }) {
+  const { user, profile } = await getSession();
+  const approved = profile && (profile.status === "approved" || profile.role === "admin");
+  const cur = (k: string) => (active === k ? "page" : undefined);
+
+  return (
+    <header className="topbar">
+      <Link className="brand" href="/">
+        <span className="brand-mark">QZ</span>
+        <span>QuantZara</span>
+      </Link>
+
+      {approved && (
+        <nav className="nav" aria-label="Portal">
+          <Link href="/catalog" aria-current={cur("catalog")}>Catalog</Link>
+          <Link href="/my" aria-current={cur("my")}>My posts</Link>
+          {profile?.role === "admin" && <Link href="/admin" aria-current={cur("admin")}>Admin</Link>}
+        </nav>
+      )}
+
+      <div className="topbar-right">
+        {user ? (
+          <>
+            <span className="who">{profile?.full_name || user.email}</span>
+            <form action={signOut}>
+              <button className="btn btn-ghost btn-sm" type="submit">Log out</button>
+            </form>
+          </>
+        ) : (
+          <>
+            <Link className="btn btn-ghost btn-sm" href="/login">Log in</Link>
+            <Link className="btn btn-cta btn-sm" href="/signup">Apply</Link>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}

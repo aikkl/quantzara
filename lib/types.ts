@@ -1,0 +1,56 @@
+export type Role = "distributor" | "admin";
+export type ProfileStatus = "pending" | "approved" | "rejected";
+export type Category = "anime" | "pro" | "languages" | "traders" | "tradezara";
+export type Platform = "tiktok" | "instagram" | "youtube" | "x" | "facebook" | "other";
+export type PostStatus = "submitted" | "verified" | "rejected";
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  handles: string;
+  languages: string;
+  pitch: string;
+  role: Role;
+  status: ProfileStatus;
+  content_style: Category | null;
+  style_chosen_at: string | null;
+  created_at: string;
+}
+
+export interface Video {
+  id: string;
+  title: string;
+  description: string;
+  caption: string;
+  hashtags: string;
+  category: Category;
+  language: string;
+  video_path: string;
+  thumbnail_path: string | null;
+  duration_seconds: number | null;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface Claim {
+  id: string;
+  video_id: string;
+  distributor_id: string;
+  posted_at: string | null;
+  created_at: string;
+}
+
+export interface Post {
+  id: string;
+  claim_id: string;
+  video_id: string;
+  distributor_id: string;
+  platform: Platform;
+  url: string;
+  views: number;
+  status: PostStatus;
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+}

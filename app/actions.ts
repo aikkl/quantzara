@@ -1,0 +1,166 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
+import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
+
+export type ActionResult = { ok: boolean; message: string };
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const CATEGORIES: Category[] = ["anime", "pro", "languages", "traders", "tradezara"];
+
+export async function signOut() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/");
+}
+
+// ---------- Distributor ----------
+
+export async function chooseStyle(category: Category): Promise<ActionResult> {
+  const { supabase, user, profile } = await requireApproved();
+  if (!CATEGORIES.includes(category)) return { ok: false, message: "Pick one of the five styles." };
+  if (profile.content_style && profile.content_style !== category) {
+    return { ok: false, message: "Opt out of your current style first." };
+  }
+  const { error } = await supabase.from("profiles").update({ content_style: category }).eq("id", user.id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/", "layout");
+  redirect("/catalog");
+}
+
+export async function optOutOfStyle(): Promise<ActionResult> {
+  const { supabase, user } = await requireApproved();
+  const { error } = await supabase.from("profiles").update({ content_style: null }).eq("id", user.id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/", "layout");
+  redirect("/choose");
+}
+
+export async function markPosted(claimId: string, videoId: string): Promise<ActionResult> {
+  const { supabase } = await requireApproved();
+  const { error } = await supabase.from("claims").update({ posted_at: new Date().toISOString() }).eq("id", claimId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath(`/catalog/${videoId}`);
+  revalidatePath("/my");
+  return { ok: true, message: "Marked as posted." };
+}
+
+export async function claimVideo(videoId: string): Promise<ActionResult> {
+  const { supabase, user } = await requireApproved();
+  const { error } = await supabase.from("claims").insert({ video_id: videoId, distributor_id: user.id });
+  if (error && error.code !== "23505") return { ok: false, message: error.message };
+  revalidatePath(`/catalog/${videoId}`);
+  revalidatePath("/my");
+  return { ok: true, message: "Claimed. Download it, post it, then add your link below." };
+}
+
+export async function unclaimVideo(claimId: string): Promise<ActionResult> {
+  const { supabase } = await requireApproved();
+  const { error } = await supabase.from("claims").delete().eq("id", claimId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/my");
+  revalidatePath("/catalog");
+  return { ok: true, message: "Claim removed." };
+}
+
+function cleanUrl(raw: string) {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function addPost(_: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase, user } = await requireApproved();
+  const claimId = str(form, "claim_id");
+  const videoId = str(form, "video_id");
+  const platform = str(form, "platform") as Platform;
+  const url = cleanUrl(str(form, "url"));
+  const views = Math.max(0, Number.parseInt(str(form, "views") || "0", 10) || 0);
+  if (!url) return { ok: false, message: "Paste the full link to your post, starting with https://" };
+
+  const { error } = await supabase.from("posts").insert({
+    claim_id: claimId, video_id: videoId, distributor_id: user.id, platform, url, views,
+  });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/my");
+  revalidatePath(`/catalog/${videoId}`);
+  return { ok: true, message: "Post submitted for review." };
+}
+
+export async function updatePostViews(_: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const { supabase } = await requireApproved();
+  const id = str(form, "post_id");
+  const views = Math.max(0, Number.parseInt(str(form, "views") || "0", 10) || 0);
+  const { error } = await supabase.from("posts").update({ views }).eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/my");
+  return { ok: true, message: "Views updated. It goes back to review." };
+}
+
+export async function deletePost(postId: string): Promise<ActionResult> {
+  const { supabase } = await requireApproved();
+  const { error } = await supabase.from("posts").delete().eq("id", postId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/my");
+  return { ok: true, message: "Post removed." };
+}
+
+// ---------- Admin ----------
+
+export async function setProfileStatus(profileId: string, status: ProfileStatus): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("profiles").update({ status }).eq("id", profileId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: `Marked ${status}.` };
+}
+
+export async function reviewPost(postId: string, status: PostStatus, note = ""): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("posts").update({ status, admin_note: note }).eq("id", postId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: `Post ${status}.` };
+}
+
+/** Saves the catalog row after the browser has uploaded the files to Storage. */
+export async function createVideo(input: {
+  title: string; description: string; caption: string; hashtags: string;
+  category: Category; language: string; video_path: string; thumbnail_path: string | null;
+  duration_seconds: number | null;
+}): Promise<ActionResult> {
+  const { supabase, user } = await requireAdmin();
+  if (!input.title.trim()) return { ok: false, message: "Title is required." };
+  if (!CATEGORIES.includes(input.category)) return { ok: false, message: "Pick a category." };
+  const { error } = await supabase.from("videos").insert({ ...input, title: input.title.trim(), created_by: user.id });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  revalidatePath("/catalog");
+  return { ok: true, message: "Video added to the catalog." };
+}
+
+export async function setVideoPublished(videoId: string, isPublished: boolean): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("videos").update({ is_published: isPublished }).eq("id", videoId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  revalidatePath("/catalog");
+  return { ok: true, message: isPublished ? "Published." : "Hidden from distributors." };
+}
+
+export async function deleteVideo(videoId: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: v } = await supabase.from("videos").select("video_path, thumbnail_path").eq("id", videoId).single();
+  const { error } = await supabase.from("videos").delete().eq("id", videoId);
+  if (error) return { ok: false, message: error.message };
+  if (v?.video_path) await supabase.storage.from("videos").remove([v.video_path]);
+  if (v?.thumbnail_path) await supabase.storage.from("thumbnails").remove([v.thumbnail_path]);
+  revalidatePath("/admin");
+  revalidatePath("/catalog");
+  return { ok: true, message: "Video deleted." };
+}

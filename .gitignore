@@ -1,4 +1,12 @@
-﻿.vercel
+.vercel
 .claude
 .login.log
 index.before-interactive.html
+_drafts
+node_modules
+.next
+.env
+.env.local
+.env*.local
+next-env.d.ts
+*.tsbuildinfo

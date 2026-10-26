@@ -1,0 +1,79 @@
+/* Live animated background (see components/BackgroundFX.tsx) */
+.fx { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--page); }
+
+/* Drifting color orbs */
+.fx-orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .7; will-change: transform; }
+.fx-orb.o1 { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: radial-gradient(circle, #7c3aed, transparent 65%); animation: fx-drift-a 26s ease-in-out infinite alternate; }
+.fx-orb.o2 { width: 40vw; height: 40vw; right: -12vw; top: 10vh; background: radial-gradient(circle, #ec4899, transparent 65%); opacity: .38; animation: fx-drift-b 31s ease-in-out infinite alternate; }
+.fx-orb.o3 { width: 50vw; height: 50vw; left: 20vw; bottom: -30vw; background: radial-gradient(circle, #06b6d4, transparent 65%); opacity: .3; animation: fx-drift-c 36s ease-in-out infinite alternate; }
+.fx-orb.o4 { width: 30vw; height: 30vw; left: 45vw; top: 30vh; background: radial-gradient(circle, #a855f7, transparent 65%); opacity: .28; animation: fx-drift-b 22s ease-in-out infinite alternate-reverse; }
+@keyframes fx-drift-a { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(18vw, 12vh) scale(1.15); } 100% { transform: translate(6vw, 30vh) scale(.9); } }
+@keyframes fx-drift-b { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-16vw, 18vh) scale(.85); } 100% { transform: translate(-6vw, -8vh) scale(1.1); } }
+@keyframes fx-drift-c { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-14vw, -14vh) scale(1.2); } 100% { transform: translate(12vw, -6vh) scale(1); } }
+
+/* Self-drawing price line */
+.fx-line { position: absolute; left: 0; right: 0; top: 18vh; width: 100%; height: 46vh; opacity: .32; }
+.fx-line path {
+  fill: none; stroke: url(#fx-line-g); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round;
+  stroke-dasharray: 1800; stroke-dashoffset: 1800; animation: fx-draw 9s cubic-bezier(.6, 0, .3, 1) infinite;
+  filter: drop-shadow(0 0 6px #a855f7);
+}
+@keyframes fx-draw { 0% { stroke-dashoffset: 1800; opacity: 1; } 65% { stroke-dashoffset: 0; opacity: 1; } 85%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+
+/* Rising candlesticks */
+.fx-candles { position: absolute; inset: 0; }
+.fx-candle {
+  position: absolute; bottom: -120px; width: 7px; border-radius: 2px; opacity: 0;
+  transform: scale(var(--s)); animation: fx-rise linear infinite; will-change: transform, opacity;
+}
+.fx-candle::before {
+  content: ""; position: absolute; left: 50%; top: calc(var(--wick) / -2); bottom: calc(var(--wick) / -2);
+  width: 1.5px; transform: translateX(-50%); background: inherit; opacity: .7;
+}
+.fx-candle.up { background: #a78bfa; box-shadow: 0 0 12px #a78bfa66; }
+.fx-candle.down { background: #f43f5e; box-shadow: 0 0 12px #f43f5e55; }
+@keyframes fx-rise {
+  0% { transform: translateY(0) scale(var(--s)); opacity: 0; }
+  10% { opacity: .5; }
+  80% { opacity: .3; }
+  100% { transform: translateY(-120vh) scale(var(--s)); opacity: 0; }
+}
+
+/* Perspective grid floor */
+.fx-grid {
+  position: absolute; left: -50%; right: -50%; bottom: -10vh; height: 60vh;
+  background-image:
+    linear-gradient(to right, rgba(167, 139, 250, .18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(167, 139, 250, .18) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(520px) rotateX(62deg); transform-origin: center bottom;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+  mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+  animation: fx-grid 6s linear infinite;
+}
+@keyframes fx-grid { from { background-position: 0 0, 0 0; } to { background-position: 0 64px, 0 64px; } }
+
+/* Cursor spotlight */
+.fx-spot {
+  position: absolute; left: 0; top: 0; width: 640px; height: 640px; margin: -320px 0 0 -320px;
+  background: radial-gradient(circle, rgba(168, 85, 247, .16), transparent 60%);
+  will-change: transform;
+}
+
+.fx-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(4, 6, 14, .75) 100%); }
+
+/* Panels pick up a little glass so the motion shows through */
+.panel, .vcard, .lane, .demo-window, .topbar { backdrop-filter: blur(10px); }
+.panel { background: linear-gradient(180deg, rgba(18, 13, 28, .82) 0%, rgba(12, 10, 18, .86) 60%, rgba(10, 9, 16, .9) 100%); }
+
+@media (max-width: 720px) {
+  .fx-orb { filter: blur(60px); }
+  .fx-candle:nth-child(n + 12) { display: none; }
+  .fx-spot { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-orb, .fx-line path, .fx-candle, .fx-grid { animation: none !important; }
+  .fx-line path { stroke-dashoffset: 0; }
+  .fx-candle { display: none; }
+}

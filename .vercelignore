@@ -1,4 +1,8 @@
-﻿.claude
+.claude
 index.before-interactive.html
 .login.log
 .vercel
+_drafts
+node_modules
+.next
+.env.local
