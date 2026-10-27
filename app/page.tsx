@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Header from "@/components/Header";
+import OneTapDemo from "@/components/OneTapDemo";
 import ProcessDemo from "@/components/ProcessDemo";
 import { LANES } from "@/lib/lanes";
 import { getSession } from "@/lib/supabase/server";
@@ -81,6 +82,16 @@ export default async function Home() {
             <h2 id="how">From catalog to posted in a few clicks</h2>
             <p className="section-blurb">Once you&apos;re approved: pick a video, download it, copy the caption and hashtags, post it, and drop your link.</p>
             <ProcessDemo />
+          </section>
+
+          <section className="section" aria-labelledby="onetap">
+            <p className="eyebrow">New · One-tap posting</p>
+            <h2 id="onetap">Link once. Post with one tap.</h2>
+            <p className="section-blurb">
+              Connect your Instagram and X once. After that, every video has a Submit post button: we upload it,
+              publish it on your accounts and track the link for you.
+            </p>
+            <OneTapDemo />
           </section>
 
           <section className="section" aria-labelledby="sides">
