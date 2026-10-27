@@ -1,0 +1,125 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import PostedCheck from "./PostedCheck";
+
+type Platform = "instagram" | "x";
+type Job = { id: string; platform: Platform; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
+
+const NAMES: Record<Platform, string> = { instagram: "Instagram Reels", x: "X" };
+const STATUS: Record<Job["status"], string> = {
+  uploading: "Uploading…", processing: "Processing video…", publishing: "Publishing…", done: "Posted", error: "Failed",
+};
+
+export default function PublishPanel({ claimId, videoId, linked, defaultCaption }: {
+  claimId: string; videoId: string; linked: { platform: Platform; username: string }[]; defaultCaption: string;
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<Platform[]>(linked.map((l) => l.platform));
+  const [caption, setCaption] = useState(defaultCaption);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<number | null>(null);
+
+  // Poll unfinished jobs until each is posted or fails.
+  useEffect(() => {
+    const open = jobs.filter((j) => j.status === "processing" || j.status === "publishing" || j.status === "uploading");
+    if (!open.length) { if (jobs.some((j) => j.status === "done")) router.refresh(); return; }
+    timer.current = window.setTimeout(async () => {
+      const updated = await Promise.all(open.map(async (j) => {
+        const r = await fetch(`/api/publish/${j.id}`, { method: "POST" }).then((x) => x.json()).catch(() => null);
+        return (r?.job as Job) ?? j;
+      }));
+      setJobs((all) => all.map((j) => updated.find((u) => u.id === j.id) ?? j));
+    }, 8000);
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [jobs, router]);
+
+  if (!linked.length) {
+    return (
+      <div className="publish-empty">
+        <span>Post this video in one tap.</span>
+        <Link className="btn btn-ghost btn-sm" href="/accounts">Link Instagram or X →</Link>
+      </div>
+    );
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const r = await fetch("/api/publish", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claimId, videoId, platforms: selected, caption }),
+    }).then((x) => x.json()).catch(() => ({ error: "Network error. Try again." }));
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    setJobs(r.jobs);
+  }
+
+  const running = jobs.length > 0 && jobs.some((j) => j.status !== "done" && j.status !== "error");
+  const allDone = jobs.length > 0 && jobs.every((j) => j.status === "done");
+
+  return (
+    <div className="publish stack">
+      <div className="publish-head">
+        <h2 style={{ fontSize: "1.05rem" }}>Post to my accounts</h2>
+        <Link className="muted small" href="/accounts">Manage</Link>
+      </div>
+
+      {!jobs.length && (
+        <>
+          <div className="publish-targets">
+            {linked.map((l) => {
+              const on = selected.includes(l.platform);
+              return (
+                <button
+                  key={l.platform}
+                  type="button"
+                  className={`target ${l.platform} ${on ? "on" : ""}`}
+                  aria-pressed={on}
+                  onClick={() => setSelected((s) => (on ? s.filter((p) => p !== l.platform) : [...s, l.platform]))}
+                >
+                  <span className="target-check" aria-hidden="true">{on ? "✓" : ""}</span>
+                  <span><strong>{NAMES[l.platform]}</strong><br /><span className="muted small">@{l.username}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="field">
+            <label htmlFor={`cap-${videoId}`}>Caption</label>
+            <textarea className="textarea" id={`cap-${videoId}`} value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} />
+            {selected.includes("x") && caption.length > 280 && (
+              <span className="muted small">X allows 280 characters, so it'll be shortened there.</span>
+            )}
+          </div>
+          {error && <p className="form-msg error" role="status">{error}</p>}
+          <button className="btn btn-cta" disabled={busy || !selected.length || !caption.trim()} onClick={submit}>
+            {busy ? "Starting…" : "Submit post"}
+          </button>
+        </>
+      )}
+
+      {jobs.length > 0 && (
+        <ul className="job-list" aria-live="polite">
+          {jobs.map((j) => (
+            <li key={j.id} className={`job ${j.status}`}>
+              <span className="job-dot" aria-hidden="true" />
+              <span className="job-name">{NAMES[j.platform]}</span>
+              <span className="job-status">{STATUS[j.status]}</span>
+              {j.result_url && <a href={j.result_url} target="_blank" rel="noopener noreferrer">View post ↗</a>}
+              {j.error && <span className="job-error">{j.error}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {running && <p className="muted small">Platforms take up to a few minutes to process video. You can leave this page open.</p>}
+      {allDone && <PostedCheck label="Posted! Your links were added to My posts." />}
+      {jobs.length > 0 && !running && !allDone && (
+        <button className="btn btn-ghost btn-sm" onClick={() => setJobs([])}>Try again</button>
+      )}
+    </div>
+  );
+}

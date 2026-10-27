@@ -184,3 +184,13 @@ export async function deleteVideo(videoId: string): Promise<ActionResult> {
   revalidatePath("/catalog");
   return { ok: true, message: "Video deleted." };
 }
+
+// ---------- Linked social accounts ----------
+
+export async function unlinkAccount(platform: "instagram" | "x"): Promise<ActionResult> {
+  const { supabase, user } = await requireApproved();
+  const { error } = await supabase.from("social_accounts").delete().eq("user_id", user.id).eq("platform", platform);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/accounts");
+  return { ok: true, message: "Unlinked." };
+}

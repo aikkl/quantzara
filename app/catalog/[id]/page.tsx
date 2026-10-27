@@ -6,6 +6,8 @@ import { requireApproved } from "@/lib/supabase/server";
 import type { Claim, Post, Video } from "@/lib/types";
 import CaptionBox from "@/components/CaptionBox";
 import { defaultHashtags } from "@/lib/hashtags";
+import PublishPanel from "@/components/PublishPanel";
+import { listLinked } from "@/lib/social/accounts";
 import ClaimPanel from "./ClaimPanel";
 
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -23,6 +25,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
     }),
   ]);
 
+  const linked = claim ? await listLinked(supabase, user.id) : [];
   const { data: posts } = claim
     ? await supabase.from("posts").select("*").eq("claim_id", claim.id).order("created_at", { ascending: false })
     : { data: [] as Post[] };
@@ -30,6 +33,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
   const lane = laneById(video.category);
   const ownTags = video.hashtags.split(/\s+/).filter((t) => t.startsWith("#") && t.length > 1).slice(0, 5);
   const initialTags = ownTags.length ? ownTags : defaultHashtags(video.category);
+  const defaultCaption = [video.caption, initialTags.join(" ")].filter(Boolean).join("\n\n");
 
   return (
     <>
@@ -63,6 +67,15 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
               postedAt={claim?.posted_at ?? null}
               downloadUrl={download?.signedUrl ?? null}
             />
+
+            {claim && (
+              <PublishPanel
+                claimId={claim.id}
+                videoId={video.id}
+                defaultCaption={defaultCaption}
+                linked={linked.map((l) => ({ platform: l.platform, username: l.username }))}
+              />
+            )}
 
             {posts && posts.length > 0 && (
               <div className="stack">

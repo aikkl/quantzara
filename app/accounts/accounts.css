@@ -1,0 +1,19 @@
+.link-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 24px; }
+.link-card {
+  display: grid; gap: 16px; align-content: start; padding: 22px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(18, 13, 28, .85), rgba(10, 9, 16, .92));
+  border: 1px solid var(--line-3); backdrop-filter: blur(10px);
+}
+.link-card.is-linked { border-color: #34d39955; }
+.link-top { display: flex; align-items: center; gap: 12px; }
+.link-top h2 { font-size: 1.25rem; }
+.link-logo {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0; color: #fff;
+}
+.link-logo svg { width: 24px; height: 24px; }
+.instagram .link-logo { background: linear-gradient(45deg, #f9ce34, #ee2a7b 50%, #6228d7); }
+.x .link-logo { background: #000; border: 1px solid var(--line-4); }
+.link-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text-2); font-size: .9rem; }
+.link-btn { width: 100%; padding: 13px 18px; font-size: .95rem; }
+.linked-as { color: var(--green); font-weight: 600; }
+.linked-as strong { color: var(--text); }
