@@ -4,6 +4,7 @@ import { fmt, laneById, platformLabel } from "@/lib/lanes";
 import { requireAdmin } from "@/lib/supabase/server";
 import type { Claim, Post, Profile, Video } from "@/lib/types";
 import { DeleteVideoButton, PublishToggle, ReviewButtons, StatusButtons } from "./AdminActions";
+import BulkUploadForm from "./BulkUploadForm";
 import UploadVideoForm from "./UploadVideoForm";
 
 const TABS = [
@@ -134,7 +135,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )
         )}
 
-        {tab === "upload" && <UploadVideoForm />}
+        {tab === "upload" && (
+          <div className="stack" style={{ gap: 24 }}>
+            <BulkUploadForm existingTitles={videos.map((x) => x.title)} />
+            <UploadVideoForm />
+          </div>
+        )}
       </main>
     </>
   );
