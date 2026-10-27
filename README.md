@@ -30,6 +30,25 @@ Built with Next.js 15 and Supabase (Auth, Postgres with row-level security, Stor
    update public.profiles set role = 'admin', status = 'approved' where email = 'you@example.com';
    ```
 
+## One-tap posting (Instagram + X)
+
+Distributors link accounts on `/accounts`, then press **Submit post** on any claimed video.
+Run `supabase/migrations/0005_social_accounts_and_publish_jobs.sql` first, then set these on the Vercel project:
+
+| Variable | Where it comes from |
+|---|---|
+| `TOKEN_ENCRYPTION_KEY` | Any long random string (already set) |
+| `NEXT_PUBLIC_SITE_URL` | `https://quantzara.com` (already set) |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Meta app → Instagram → API setup with Instagram login |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | X developer portal → your app → Keys and tokens → OAuth 2.0 Client ID and Secret |
+
+**Meta app:** create a Business app, add the Instagram product ("API setup with Instagram login"), set the redirect URL to
+`https://quantzara.com/api/connect/instagram/callback`, and add each distributor under App roles → Instagram testers.
+In development mode, only those testers can link, so no app review is needed for a private team.
+
+**X app:** in User authentication settings choose OAuth 2.0, type "Web App", permissions "Read and write", callback
+`https://quantzara.com/api/connect/x/callback`, website `https://quantzara.com`. Posting is billed pay-per-use from your X developer credits.
+
 ## Run locally
 
 ```bash
