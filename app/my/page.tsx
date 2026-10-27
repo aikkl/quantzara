@@ -7,12 +7,12 @@ import { requireApproved } from "@/lib/supabase/server";
 import type { Post, Video } from "@/lib/types";
 import { PostRowActions, UnclaimButton } from "./MyActions";
 
-type ClaimRow = { id: string; video_id: string; posted_at: string | null; created_at: string; videos: Pick<Video, "id" | "title" | "category" | "language"> | null };
+type ClaimRow = { id: string; video_id: string; downloaded_at: string | null; posted_at: string | null; created_at: string; videos: Pick<Video, "id" | "title" | "category" | "language"> | null };
 
 export default async function MyPostsPage() {
   const { supabase, user } = await requireApproved();
   const [{ data: claims }, { data: posts }] = await Promise.all([
-    supabase.from("claims").select("id, video_id, posted_at, created_at, videos(id, title, category, language)")
+    supabase.from("claims").select("id, video_id, downloaded_at, posted_at, created_at, videos(id, title, category, language)")
       .eq("distributor_id", user.id).order("created_at", { ascending: false }),
     supabase.from("posts").select("*").eq("distributor_id", user.id).order("created_at", { ascending: false }),
   ]);
@@ -33,6 +33,7 @@ export default async function MyPostsPage() {
         </div>
 
         <div className="stats">
+          <div className="panel stat"><span className="muted small">Downloaded</span><b>{rows.filter((r) => r.downloaded_at).length}</b></div>
           <div className="panel stat"><span className="muted small">Videos posted</span><b>{rows.filter((r) => r.posted_at).length}<span className="muted small"> / {rows.length} claimed</span></b></div>
           <div className="panel stat"><span className="muted small">Posts submitted</span><b>{allPosts.length}</b></div>
           <div className="panel stat"><span className="muted small">Total views</span><b>{fmt(totalViews)}</b></div>
@@ -58,7 +59,9 @@ export default async function MyPostsPage() {
                   <div className="actions" style={{ alignItems: "center" }}>
                     {c.posted_at
                       ? <PostedCheck animate={false} label={`Posted ${new Date(c.posted_at).toLocaleDateString()}`} />
-                      : <span className="badge amber">Not posted yet</span>}
+                      : c.downloaded_at
+                        ? <span className="badge green">✓ Downloaded</span>
+                        : <span className="badge amber">Claimed</span>}
                     {its.length === 0 && !c.posted_at && <UnclaimButton claimId={c.id} />}
                   </div>
                 </div>

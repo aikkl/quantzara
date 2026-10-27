@@ -25,9 +25,10 @@ export async function chooseStyle(category: Category): Promise<ActionResult> {
     return { ok: false, message: "Opt out of your current style first." };
   }
   const { error } = await supabase.from("profiles").update({ content_style: category }).eq("id", user.id);
+  if (error?.code === "23505") return { ok: false, message: "Someone just locked in this style. Pick another one." };
   if (error) return { ok: false, message: error.message };
   revalidatePath("/", "layout");
-  redirect("/catalog");
+  return { ok: true, message: "Locked in." };
 }
 
 export async function optOutOfStyle(): Promise<ActionResult> {
@@ -36,6 +37,15 @@ export async function optOutOfStyle(): Promise<ActionResult> {
   if (error) return { ok: false, message: error.message };
   revalidatePath("/", "layout");
   redirect("/choose");
+}
+
+export async function markDownloaded(claimId: string): Promise<ActionResult> {
+  const { supabase } = await requireApproved();
+  const { error } = await supabase.from("claims").update({ downloaded_at: new Date().toISOString() })
+    .eq("id", claimId).is("downloaded_at", null);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/my");
+  return { ok: true, message: "Download recorded." };
 }
 
 export async function markPosted(claimId: string, videoId: string): Promise<ActionResult> {
@@ -114,10 +124,20 @@ export async function deletePost(postId: string): Promise<ActionResult> {
 
 export async function setProfileStatus(profileId: string, status: ProfileStatus): Promise<ActionResult> {
   const { supabase } = await requireAdmin();
-  const { error } = await supabase.from("profiles").update({ status }).eq("id", profileId);
+  // Rejecting someone also frees their content style for the next distributor.
+  const patch = status === "rejected" ? { status, content_style: null } : { status };
+  const { error } = await supabase.from("profiles").update(patch).eq("id", profileId);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/admin");
   return { ok: true, message: `Marked ${status}.` };
+}
+
+export async function releaseStyle(profileId: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("profiles").update({ content_style: null }).eq("id", profileId);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: "Style released." };
 }
 
 export async function reviewPost(postId: string, status: PostStatus, note = ""): Promise<ActionResult> {

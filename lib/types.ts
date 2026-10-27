@@ -37,6 +37,7 @@ export interface Claim {
   id: string;
   video_id: string;
   distributor_id: string;
+  downloaded_at: string | null;
   posted_at: string | null;
   created_at: string;
 }

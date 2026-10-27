@@ -4,6 +4,8 @@ import Header from "@/components/Header";
 import { laneById, platformLabel } from "@/lib/lanes";
 import { requireApproved } from "@/lib/supabase/server";
 import type { Claim, Post, Video } from "@/lib/types";
+import CaptionBox from "@/components/CaptionBox";
+import { defaultHashtags } from "@/lib/hashtags";
 import ClaimPanel from "./ClaimPanel";
 
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,7 +28,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
     : { data: [] as Post[] };
 
   const lane = laneById(video.category);
-  const caption = [video.caption, video.hashtags].filter(Boolean).join("\n\n");
+  const ownTags = video.hashtags.split(/\s+/).filter((t) => t.startsWith("#") && t.length > 1).slice(0, 5);
+  const initialTags = ownTags.length ? ownTags : defaultHashtags(video.category);
 
   return (
     <>
@@ -51,19 +54,14 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
             </div>
             {video.description && <p className="muted">{video.description}</p>}
 
-            {caption && (
-              <div className="copybox">
-                <span className="muted small">Suggested caption</span>
-                <pre>{caption}</pre>
-              </div>
-            )}
+            <CaptionBox caption={video.caption} initialTags={initialTags} style={video.category} />
 
             <ClaimPanel
               videoId={video.id}
               claimId={claim?.id ?? null}
+              downloadedAt={claim?.downloaded_at ?? null}
               postedAt={claim?.posted_at ?? null}
               downloadUrl={download?.signedUrl ?? null}
-              caption={caption}
             />
 
             {posts && posts.length > 0 && (

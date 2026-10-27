@@ -112,7 +112,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           videos.length === 0 ? <p className="empty">No videos yet. <Link href="/admin?tab=upload" style={{ color: "var(--accent-soft)" }}>Upload the first one</Link>.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Title</th><th>Side</th><th>Language</th><th>Claims</th><th>Posts</th><th>Verified views</th><th>Visible</th><th></th></tr></thead>
+                <thead><tr><th>Title</th><th>Side</th><th>Language</th><th>Claimed</th><th>Downloaded</th><th>Posted</th><th>Links</th><th>Verified views</th><th>Visible</th><th></th></tr></thead>
                 <tbody>
                   {videos.map((x) => (
                     <tr key={x.id}>
@@ -120,6 +120,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>{laneById(x.category).title}</td>
                       <td>{x.language}</td>
                       <td>{claims.filter((y) => y.video_id === x.id).length}</td>
+                      <td>{claims.filter((y) => y.video_id === x.id && y.downloaded_at).length}</td>
+                      <td>{claims.filter((y) => y.video_id === x.id && y.posted_at).length}</td>
                       <td>{posts.filter((y) => y.video_id === x.id).length}</td>
                       <td>{fmt(verified.filter((y) => y.video_id === x.id).reduce((s, y) => s + y.views, 0))}</td>
                       <td><PublishToggle videoId={x.id} published={x.is_published} /></td>
