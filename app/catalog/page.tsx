@@ -14,9 +14,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   let query = supabase.from("videos").select("*").eq("is_published", true).order("created_at", { ascending: false });
   if (myStyle) query = query.eq("category", myStyle);
 
-  const [{ data: videos }, { data: claims }] = await Promise.all([
+  const [{ data: videos }, { data: claims }, { count: refilling }] = await Promise.all([
     query,
     supabase.from("claims").select("video_id").eq("distributor_id", user.id),
+    myStyle
+      ? supabase.from("refill_requests").select("id", { count: "exact", head: true }).eq("category", myStyle).in("status", ["waiting", "working"])
+      : Promise.resolve({ count: 0 }),
   ]);
 
   const all = (videos ?? []) as Video[];
@@ -56,6 +59,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           </div>
         ) : isAdmin ? (
           <div className="style-bar"><span className="small muted">Admin view: you see every style.</span></div>
+        ) : null}
+
+        {myStyle && refilling ? (
+          <p className="small muted" style={{ margin: "-6px 0 18px" }}>
+            ✦ {refilling} fresh video{refilling === 1 ? " is" : "s are"} being made for your style. Posted videos are replaced automatically.
+          </p>
         ) : null}
 
         {lanes.map((lane) => {

@@ -55,3 +55,23 @@ export interface Post {
   created_at: string;
   updated_at: string;
 }
+
+export type RefillStatus = "waiting" | "working" | "done" | "cancelled";
+
+export interface RefillRequest {
+  id: string;
+  category: Category;
+  source_video_id: string | null;
+  status: RefillStatus;
+  new_video_id: string | null;
+  created_at: string;
+  picked_at: string | null;
+  done_at: string | null;
+}
+
+export interface ConnectorToken {
+  id: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}

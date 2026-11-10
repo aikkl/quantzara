@@ -2,9 +2,10 @@ import Link from "next/link";
 import Header from "@/components/Header";
 import { fmt, laneById, platformLabel } from "@/lib/lanes";
 import { requireAdmin } from "@/lib/supabase/server";
-import type { Claim, Post, Profile, Video } from "@/lib/types";
+import type { Claim, ConnectorToken, Post, Profile, RefillRequest, Video } from "@/lib/types";
 import { DeleteVideoButton, PublishToggle, ReviewButtons, StatusButtons } from "./AdminActions";
 import BulkUploadForm from "./BulkUploadForm";
+import { CancelRefillButton, ConnectorLinks } from "./ClaudeConnector";
 import UploadVideoForm from "./UploadVideoForm";
 
 const TABS = [
@@ -12,6 +13,7 @@ const TABS = [
   { id: "people", label: "Distributors" },
   { id: "videos", label: "Videos" },
   { id: "upload", label: "Upload" },
+  { id: "claude", label: "Claude refills" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -20,16 +22,21 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const requested = (await searchParams).tab;
   const tab = (TABS.find((t) => t.id === requested)?.id ?? "review") as Tab;
 
-  const [{ data: p }, { data: v }, { data: c }, { data: po }] = await Promise.all([
+  const [{ data: p }, { data: v }, { data: c }, { data: po }, { data: rf }, { data: tk }] = await Promise.all([
     supabase.from("profiles").select("*").order("created_at", { ascending: false }),
     supabase.from("videos").select("*").order("created_at", { ascending: false }),
     supabase.from("claims").select("*"),
     supabase.from("posts").select("*").order("created_at", { ascending: false }),
+    supabase.from("refill_requests").select("*").order("created_at", { ascending: false }).limit(100),
+    supabase.from("mcp_tokens").select("id, created_at, last_used_at, revoked_at").order("created_at", { ascending: false }),
   ]);
   const profiles = (p ?? []) as Profile[];
   const videos = (v ?? []) as Video[];
   const claims = (c ?? []) as Claim[];
   const posts = (po ?? []) as Post[];
+  const refills = (rf ?? []) as RefillRequest[];
+  const tokens = (tk ?? []) as ConnectorToken[];
+  const openRefills = refills.filter((x) => x.status === "waiting" || x.status === "working");
 
   const nameOf = (id: string) => { const x = profiles.find((y) => y.id === id); return x?.full_name || x?.email || "Unknown"; };
   const videoOf = (id: string) => videos.find((y) => y.id === id);
@@ -56,7 +63,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <nav className="tabs" aria-label="Admin sections">
           {TABS.map((t) => (
             <Link key={t.id} href={`/admin?tab=${t.id}`} aria-current={t.id === tab ? "page" : undefined}>
-              {t.label}{t.id === "review" && queue.length ? ` (${queue.length})` : ""}{t.id === "people" && pending.length ? ` (${pending.length})` : ""}
+              {t.label}{t.id === "review" && queue.length ? ` (${queue.length})` : ""}{t.id === "people" && pending.length ? ` (${pending.length})` : ""}{t.id === "claude" && openRefills.length ? ` (${openRefills.length})` : ""}
             </Link>
           ))}
         </nav>
@@ -139,6 +146,37 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <div className="stack" style={{ gap: 24 }}>
             <BulkUploadForm existingTitles={videos.map((x) => x.title)} />
             <UploadVideoForm />
+          </div>
+        )}
+
+        {tab === "claude" && (
+          <div className="stack" style={{ gap: 24 }}>
+            <ConnectorLinks tokens={tokens} />
+            <div className="stack" style={{ gap: 10 }}>
+              <h2 style={{ fontSize: "1.3rem" }}>Refill queue</h2>
+              {refills.length === 0 ? <p className="empty">Nothing yet. A refill is queued each time a distributor posts a video.</p> : (
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Requested</th><th>Style</th><th>Posted video</th><th>Status</th><th>Fresh video</th><th></th></tr></thead>
+                    <tbody>
+                      {refills.map((x) => {
+                        const fresh = x.new_video_id ? videoOf(x.new_video_id) : undefined;
+                        return (
+                          <tr key={x.id}>
+                            <td>{new Date(x.created_at).toLocaleString()}</td>
+                            <td>{laneById(x.category).title}</td>
+                            <td>{x.source_video_id ? videoOf(x.source_video_id)?.title ?? "Removed" : "Removed"}</td>
+                            <td><span className={`badge ${x.status === "done" ? "green" : x.status === "working" ? "violet" : x.status === "cancelled" ? "" : "amber"}`}>{x.status === "working" ? "Claude is on it" : x.status}</span></td>
+                            <td>{fresh ? <Link href={`/catalog/${fresh.id}`}>{fresh.title}</Link> : <span className="muted">—</span>}</td>
+                            <td>{(x.status === "waiting" || x.status === "working") && <CancelRefillButton id={x.id} />}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>

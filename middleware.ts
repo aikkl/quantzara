@@ -25,5 +25,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|assets|favicon.ico|.*\\.(?:webp|png|jpg|svg)$).*)"],
+  matcher: ["/((?!api/mcp|_next/static|_next/image|assets|favicon.ico|.*\\.(?:webp|png|jpg|svg)$).*)"],
 };

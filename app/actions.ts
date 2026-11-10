@@ -1,7 +1,9 @@
 "use server";
 
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { SITE_URL } from "@/lib/social/config";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -193,4 +195,34 @@ export async function unlinkAccount(platform: "instagram" | "x"): Promise<Action
   if (error) return { ok: false, message: error.message };
   revalidatePath("/accounts");
   return { ok: true, message: "Unlinked." };
+}
+
+// ---------- Claude connector ----------
+
+/** Creates a connector link for Claude. The full link is returned once; only its hash is stored. */
+export async function createConnectorLink(): Promise<ActionResult & { url?: string }> {
+  const { supabase, user } = await requireAdmin();
+  const token = randomBytes(32).toString("base64url");
+  const { error } = await supabase.from("mcp_tokens").insert({
+    token_hash: createHash("sha256").update(token).digest("hex"), created_by: user.id,
+  });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: "Connector link created.", url: `${SITE_URL}/api/mcp/${token}` };
+}
+
+export async function revokeConnectorLink(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("mcp_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: "Link turned off." };
+}
+
+export async function cancelRefill(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("refill_requests").update({ status: "cancelled" }).eq("id", id).in("status", ["waiting", "working"]);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/admin");
+  return { ok: true, message: "Refill cancelled." };
 }
