@@ -12,16 +12,8 @@ export type StyleOption = {
   previews: { id: string; title: string; thumb: string | null; src: string | null }[];
 };
 
-function PreviewTile({ p, art, anime }: { p?: StyleOption["previews"][number]; art: string; anime: boolean }) {
+function PreviewTile({ p }: { p: StyleOption["previews"][number] }) {
   const ref = useRef<HTMLVideoElement>(null);
-  if (!p) {
-    return (
-      <div className="pv pv-empty">
-        <img className={anime ? "" : "blend"} src={art} alt="" />
-        <span>Coming soon</span>
-      </div>
-    );
-  }
   return (
     <div
       className="pv"
@@ -69,11 +61,14 @@ export default function StylePicker({ options }: { options: StyleOption[] }) {
     <>
       <div className="styles">
         {options.map((o) => (
-          <article key={o.id} className={`style-card ${o.taken ? "is-taken" : ""}`} aria-labelledby={`st-${o.id}`}>
+          <article key={o.id} className={`style-card ${o.taken ? "is-taken" : ""} ${o.previews.length ? "" : "is-empty"}`} aria-labelledby={`st-${o.id}`}>
             <div className="style-info">
               <div className="style-top">
                 <p className="eyebrow" style={{ margin: 0 }}><span className="num">{o.num}</span> {o.kicker}</p>
-                <span className={`badge ${o.taken ? "red" : "green"}`}>{o.taken ? "Taken" : "Available"}</span>
+                <span className="actions" style={{ gap: 6 }}>
+                  {o.previews.length > 0 && <span className="badge">{o.previews.length === 3 ? "3+ videos" : `${o.previews.length} video${o.previews.length === 1 ? "" : "s"}`}</span>}
+                  <span className={`badge ${o.taken ? "red" : "green"}`}>{o.taken ? "Taken" : "Available"}</span>
+                </span>
               </div>
               <h2 id={`st-${o.id}`}>{o.title}</h2>
               <p className="muted small">{o.blurb}</p>
@@ -88,9 +83,19 @@ export default function StylePicker({ options }: { options: StyleOption[] }) {
                 {o.taken ? "Taken by another distributor" : `Choose ${o.title}`}
               </button>
             </div>
-            <div className="style-previews" aria-label={`${o.title} previews`}>
-              {[0, 1, 2].map((i) => <PreviewTile key={i} p={o.previews[i]} art={o.art} anime={o.id === "anime"} />)}
-            </div>
+            {o.previews.length ? (
+              <div className="style-previews" aria-label={`${o.title} previews`}>
+                {o.previews.map((p) => <PreviewTile key={p.id} p={p} />)}
+              </div>
+            ) : (
+              <div className="style-soon">
+                <img className={o.id === "anime" ? "" : "blend"} src={o.art} alt="" />
+                <div>
+                  <strong>First videos are on the way</strong>
+                  <p className="muted small">Lock it in now and its videos land in your catalog as soon as they&apos;re made.</p>
+                </div>
+              </div>
+            )}
           </article>
         ))}
       </div>

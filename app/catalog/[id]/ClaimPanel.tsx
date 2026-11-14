@@ -1,18 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { claimVideo, markDownloaded, markPosted } from "@/app/actions";
 import AddPostForm from "@/components/AddPostForm";
 import PostedCheck from "@/components/PostedCheck";
+import PublishPanel from "@/components/PublishPanel";
 
-// Claim -> Download -> green check ("tap when posted") -> Posted, then add the post link.
-export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, downloadUrl }: {
+type Linked = { platform: "instagram" | "x"; username: string };
+
+// One place to post a video: claim it, then either let us post it ("Post for me") or
+// download and post it yourself, then the link is tracked.
+export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, downloadUrl, linked, defaultCaption, postCount }: {
   videoId: string; claimId: string | null; downloadedAt: string | null; postedAt: string | null; downloadUrl: string | null;
+  linked: Linked[]; defaultCaption: string; postCount: number;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [downloaded, setDownloaded] = useState(!!downloadedAt);
   const [justPosted, setJustPosted] = useState(false);
+  const [mode, setMode] = useState<"auto" | "manual">(linked.length ? "auto" : "manual");
   const posted = !!postedAt || justPosted;
 
   function onDownload() {
@@ -33,8 +40,8 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
     <div className="panel stack">
       <ol className="track-steps" aria-label="Your progress">
         <li className={claimId ? "done" : "on"}>Claim</li>
-        <li className={downloaded ? "done" : claimId ? "on" : ""}>Download</li>
-        <li className={posted ? "done" : downloaded ? "on" : ""}>Posted</li>
+        <li className={posted ? "done" : claimId ? "on" : ""}>Post</li>
+        <li className={postCount > 0 ? "done" : posted ? "on" : ""}>Link tracked</li>
       </ol>
 
       {!claimId && (
@@ -45,29 +52,65 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
           })}>
             {pending ? "Claiming…" : "Claim this video"}
           </button>
-          <p className="muted small">Claim it to unlock the download and start tracking.</p>
+          <p className="muted small">Claiming saves it to My posts and unlocks posting.</p>
         </>
       )}
 
-      {claimId && !downloaded && downloadUrl && (
-        <a className="btn btn-cta" href={downloadUrl} onClick={onDownload}>Download video</a>
-      )}
+      {claimId && !posted && (
+        <>
+          {linked.length > 0 && (
+            <div className="seg" role="tablist" aria-label="How do you want to post?">
+              <button role="tab" aria-selected={mode === "auto"} className={mode === "auto" ? "on" : ""} onClick={() => setMode("auto")}>
+                <strong>Post for me</strong><span>One tap to your linked accounts</span>
+              </button>
+              <button role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "on" : ""} onClick={() => setMode("manual")}>
+                <strong>Post it myself</strong><span>Download, post, tap Posted</span>
+              </button>
+            </div>
+          )}
 
-      {claimId && downloaded && !posted && (
-        <div className="stack" style={{ gap: 8 }}>
-          <button className="check-btn" disabled={pending} onClick={onPosted} aria-label="Mark as posted">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-            <span>{pending ? "Saving…" : "Downloaded · tap when you've posted it"}</span>
-          </button>
-          {downloadUrl && <a className="muted small" href={downloadUrl}>Download again</a>}
-        </div>
+          {mode === "auto" && linked.length > 0 ? (
+            <PublishPanel embedded claimId={claimId} videoId={videoId} defaultCaption={defaultCaption} linked={linked} />
+          ) : (
+            <ol className="how-list">
+              <li className={downloaded ? "done" : ""}>
+                <span>Download the video</span>
+                {downloadUrl && (
+                  <a className={`btn btn-sm ${downloaded ? "btn-ghost" : "btn-cta"}`} href={downloadUrl} onClick={onDownload}>
+                    {downloaded ? "Download again" : "Download"}
+                  </a>
+                )}
+              </li>
+              <li><span>Copy the caption and hashtags above, then post it on your channel</span></li>
+              <li>
+                <button className="check-btn" disabled={pending || !downloaded} onClick={onPosted} aria-label="Mark as posted">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  <span>{pending ? "Saving…" : downloaded ? "Tap when you've posted it" : "Download first, then tap here once it's posted"}</span>
+                </button>
+              </li>
+            </ol>
+          )}
+
+          {linked.length === 0 && (
+            <p className="muted small">Want it in one tap? <Link href="/accounts" style={{ color: "var(--accent-soft)" }}>Link Instagram or X</Link> and we&apos;ll post it for you.</p>
+          )}
+        </>
       )}
 
       {claimId && posted && (
         <div className="stack">
           <PostedCheck animate={justPosted} label="Posted" />
-          <h2 style={{ fontSize: "1.05rem" }}>Add your post link to track views</h2>
-          <AddPostForm claimId={claimId} videoId={videoId} />
+          {postCount === 0 ? (
+            <>
+              <h2 style={{ fontSize: "1.05rem" }}>Paste your post link so your views count</h2>
+              <AddPostForm claimId={claimId} videoId={videoId} />
+            </>
+          ) : (
+            <details>
+              <summary className="muted small" style={{ cursor: "pointer" }}>Posted it somewhere else too? Add that link</summary>
+              <div style={{ marginTop: 12 }}><AddPostForm claimId={claimId} videoId={videoId} /></div>
+            </details>
+          )}
           {downloadUrl && <a className="muted small" href={downloadUrl}>Download again</a>}
         </div>
       )}

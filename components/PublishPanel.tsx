@@ -13,8 +13,10 @@ const STATUS: Record<Job["status"], string> = {
   uploading: "Uploading…", processing: "Processing video…", publishing: "Publishing…", done: "Posted", error: "Failed",
 };
 
-export default function PublishPanel({ claimId, videoId, linked, defaultCaption }: {
+export default function PublishPanel({ claimId, videoId, linked, defaultCaption, embedded = false }: {
   claimId: string; videoId: string; linked: { platform: Platform; username: string }[]; defaultCaption: string;
+  /** Inside another panel: no box or heading of its own. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Platform[]>(linked.map((l) => l.platform));
@@ -63,10 +65,10 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption 
   const allDone = jobs.length > 0 && jobs.every((j) => j.status === "done");
 
   return (
-    <div className="publish stack">
+    <div className={embedded ? "stack" : "publish stack"}>
       <div className="publish-head">
-        <h2 style={{ fontSize: "1.05rem" }}>Post to my accounts</h2>
-        <Link className="muted small" href="/accounts">Manage</Link>
+        {embedded ? <span className="muted small">Post to</span> : <h2 style={{ fontSize: "1.05rem" }}>Post to my accounts</h2>}
+        <Link className="muted small" href="/accounts">Manage accounts</Link>
       </div>
 
       {!jobs.length && (
@@ -97,7 +99,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption 
           </div>
           {error && <p className="form-msg error" role="status">{error}</p>}
           <button className="btn btn-cta" disabled={busy || !selected.length || !caption.trim()} onClick={submit}>
-            {busy ? "Starting…" : "Submit post"}
+            {busy ? "Starting…" : selected.length ? `Post now to ${selected.map((p) => NAMES[p]).join(" + ")}` : "Pick where to post"}
           </button>
         </>
       )}

@@ -4,6 +4,7 @@ import OneTapDemo from "@/components/OneTapDemo";
 import ProcessDemo from "@/components/ProcessDemo";
 import { LANES } from "@/lib/lanes";
 import { getSession } from "@/lib/supabase/server";
+import Dashboard from "./Dashboard";
 import "./landing.css";
 
 const REASONS = [
@@ -12,9 +13,12 @@ const REASONS = [
   { icon: "✓", title: "Tracking in one place", text: "Paste your post link once. Your views and review status live on one page." },
 ];
 
-export default async function Home() {
-  const { user, profile } = await getSession();
+export default async function Home({ searchParams }: { searchParams: Promise<{ tour?: string }> }) {
+  const { supabase, user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
+  if (user && profile && approved && !(await searchParams).tour) {
+    return <Dashboard supabase={supabase} userId={user.id} profile={profile} />;
+  }
   const primary = !user
     ? { href: "/signup", label: "Apply to distribute" }
     : approved

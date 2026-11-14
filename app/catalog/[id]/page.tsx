@@ -6,7 +6,6 @@ import { requireApproved } from "@/lib/supabase/server";
 import type { Claim, Post, Video } from "@/lib/types";
 import CaptionBox from "@/components/CaptionBox";
 import { defaultHashtags } from "@/lib/hashtags";
-import PublishPanel from "@/components/PublishPanel";
 import { listLinked } from "@/lib/social/accounts";
 import ClaimPanel from "./ClaimPanel";
 
@@ -66,16 +65,10 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
               downloadedAt={claim?.downloaded_at ?? null}
               postedAt={claim?.posted_at ?? null}
               downloadUrl={download?.signedUrl ?? null}
+              linked={linked.map((l) => ({ platform: l.platform, username: l.username }))}
+              defaultCaption={defaultCaption}
+              postCount={posts?.length ?? 0}
             />
-
-            {claim && (
-              <PublishPanel
-                claimId={claim.id}
-                videoId={video.id}
-                defaultCaption={defaultCaption}
-                linked={linked.map((l) => ({ platform: l.platform, username: l.username }))}
-              />
-            )}
 
             {posts && posts.length > 0 && (
               <div className="stack">

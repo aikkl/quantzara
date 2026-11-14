@@ -27,10 +27,10 @@ export default function AddPostForm({ claimId, videoId }: { claimId: string; vid
       </div>
       <div className="field">
         <label htmlFor={`url-${claimId}`}>Post link</label>
-        <input className="input" id={`url-${claimId}`} name="url" type="url" required placeholder="https://www.tiktok.com/@you/video/…" />
+        <input className="input" id={`url-${claimId}`} name="url" type="url" required placeholder="Paste the link to your post" />
       </div>
       {state && <p className={`form-msg ${state.ok ? "ok" : "error"}`} role="status">{state.message}</p>}
-      <button className="btn btn-ghost" type="submit" disabled={pending}>{pending ? "Submitting…" : "Submit post"}</button>
+      <button className="btn btn-ghost" type="submit" disabled={pending}>{pending ? "Saving…" : "Save link"}</button>
     </form>
   );
 }
