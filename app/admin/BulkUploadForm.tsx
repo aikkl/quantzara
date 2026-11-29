@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createVideo } from "@/app/actions";
 import { LANES } from "@/lib/lanes";
+import { frameThumb } from "@/lib/media-client";
 import { discardMedia, uploadMedia } from "@/lib/upload-client";
 import type { Category } from "@/lib/types";
 
@@ -28,26 +29,6 @@ export function guessCategory(name: string): Category {
   if (/FVG|Akane|Hina|Tokiko|Shion|ICT_|Breakaway/i.test(name)) return "anime";
   if (/Idea_To_Live|FTMO|Roast|Revenge_Trading|Future_of_Trading/i.test(name)) return "tradezara";
   return "pro";
-}
-
-/** Grabs a frame ~1s in as a JPEG thumbnail. */
-function frameThumb(file: File): Promise<{ blob: Blob | null; seconds: number | null }> {
-  return new Promise((resolve) => {
-    const v = document.createElement("video");
-    v.muted = true; v.preload = "metadata"; v.playsInline = true;
-    const url = URL.createObjectURL(file);
-    const done = (blob: Blob | null) => { URL.revokeObjectURL(url); resolve({ blob, seconds: Math.round(v.duration) || null }); };
-    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
-    v.onseeked = () => {
-      const c = document.createElement("canvas");
-      const scale = Math.min(1, 720 / (v.videoWidth || 720));
-      c.width = Math.round((v.videoWidth || 720) * scale); c.height = Math.round((v.videoHeight || 1280) * scale);
-      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
-      c.toBlob((b) => done(b), "image/jpeg", 0.82);
-    };
-    v.onerror = () => done(null);
-    v.src = url;
-  });
 }
 
 const safe = (s: string) => s.toLowerCase().replace(/[^a-z0-9.\-]+/g, "-").slice(-80);

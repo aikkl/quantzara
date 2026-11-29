@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 
-export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" }) {
+export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" }) {
   const { user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   const cur = (k: string) => (active === k ? "page" : undefined);
@@ -20,6 +20,8 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
           <Link href="/my" aria-current={cur("my")}>My posts</Link>
           <Link href="/accounts" aria-current={cur("accounts")}>Linked accounts</Link>
           {profile?.role === "admin" && <Link href="/admin" aria-current={cur("admin")}>Admin</Link>}
+          {profile?.role === "admin" && <Link href="/creation" aria-current={cur("creation")}>Zara Creation</Link>}
+          {profile?.role === "admin" && <Link href="/portal" aria-current={cur("portal")}>Portal Creation</Link>}
         </nav>
       )}
 

@@ -60,6 +60,13 @@ export async function uploadUrl(supabase: SupabaseClient, bucket: Bucket, path: 
   return data.signedUrl;
 }
 
+/** A temporary R2 download link; `filename` makes browsers save it under that name. */
+export const r2DownloadUrl = (bucket: Bucket, path: string, expiresIn = 3600, filename?: string) =>
+  getSignedUrl(r2(), new GetObjectCommand({
+    Bucket: r2Bucket(bucket), Key: path,
+    ResponseContentDisposition: filename ? contentDisposition(filename) : undefined,
+  }), { expiresIn });
+
 export const r2UploadUrl = (bucket: Bucket, path: string, contentType: string, expiresIn = 7200) =>
   getSignedUrl(r2(), new PutObjectCommand({ Bucket: r2Bucket(bucket), Key: path, ContentType: contentType }), { expiresIn });
 

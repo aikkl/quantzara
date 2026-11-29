@@ -275,3 +275,79 @@ export async function storageCopyPlan(): Promise<ActionResult & { items?: CopyIt
     return { ok: false, message: (e as Error).message };
   }
 }
+
+// ---------- Zara Creation (kits) ----------
+
+export async function createKit(input: {
+  title: string; category: Category; summary: string; process: string; voice_name: string; voice_settings: string;
+  zip_path: string | null; voice_sample_path: string | null; video_path: string | null; thumbnail_path: string | null;
+  duration_seconds: number | null;
+}): Promise<ActionResult & { id?: string }> {
+  const { supabase, user } = await requireAdmin();
+  if (!input.title.trim()) return { ok: false, message: "Give the kit a title." };
+  if (!CATEGORIES.includes(input.category)) return { ok: false, message: "Pick a style." };
+  const { data, error } = await supabase.from("creation_kits").insert({ ...input, title: input.title.trim(), created_by: user.id }).select("id").single();
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/creation");
+  return { ok: true, message: "Kit saved.", id: data.id };
+}
+
+export async function deleteKit(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: k } = await supabase.from("creation_kits").select("zip_path, voice_sample_path, video_path, thumbnail_path").eq("id", id).single();
+  const { error } = await supabase.from("creation_kits").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  const files = [k?.zip_path, k?.voice_sample_path, k?.video_path].filter(Boolean) as string[];
+  await removeObjects(supabase, "videos", files).catch(() => {});
+  if (k?.thumbnail_path) await removeObjects(supabase, "thumbnails", [k.thumbnail_path]).catch(() => {});
+  revalidatePath("/creation");
+  return { ok: true, message: "Kit deleted." };
+}
+
+// ---------- Portal Creation (characters and clips) ----------
+
+export async function createCharacter(input: { name: string; description: string; avatar_path: string | null }): Promise<ActionResult & { id?: string }> {
+  const { supabase } = await requireAdmin();
+  if (!input.name.trim()) return { ok: false, message: "Give the character a name." };
+  const { data, error } = await supabase.from("characters").insert({ ...input, name: input.name.trim() }).select("id").single();
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/portal");
+  return { ok: true, message: "Character added.", id: data.id };
+}
+
+export async function deleteCharacter(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const [{ data: c }, { data: clips }] = await Promise.all([
+    supabase.from("characters").select("avatar_path").eq("id", id).single(),
+    supabase.from("clips").select("video_path, thumbnail_path").eq("character_id", id),
+  ]);
+  const { error } = await supabase.from("characters").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  await removeObjects(supabase, "videos", (clips ?? []).map((x) => x.video_path)).catch(() => {});
+  await removeObjects(supabase, "thumbnails", [c?.avatar_path, ...(clips ?? []).map((x) => x.thumbnail_path)].filter(Boolean) as string[]).catch(() => {});
+  revalidatePath("/portal");
+  return { ok: true, message: "Character deleted." };
+}
+
+export async function createClip(input: {
+  character_id: string; emotion: string; tags: string; description: string;
+  video_path: string; thumbnail_path: string | null; duration_seconds: number | null; source: string;
+}): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  if (!input.emotion.trim()) return { ok: false, message: "Pick an emotion." };
+  const { error } = await supabase.from("clips").insert({ ...input, emotion: input.emotion.trim().toLowerCase() });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath(`/portal/${input.character_id}`);
+  return { ok: true, message: "Clip added." };
+}
+
+export async function deleteClip(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: x } = await supabase.from("clips").select("character_id, video_path, thumbnail_path").eq("id", id).single();
+  const { error } = await supabase.from("clips").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  if (x?.video_path) await removeObjects(supabase, "videos", [x.video_path]).catch(() => {});
+  if (x?.thumbnail_path) await removeObjects(supabase, "thumbnails", [x.thumbnail_path]).catch(() => {});
+  if (x) revalidatePath(`/portal/${x.character_id}`);
+  return { ok: true, message: "Clip deleted." };
+}

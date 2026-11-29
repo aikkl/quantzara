@@ -75,3 +75,40 @@ export interface ConnectorToken {
   last_used_at: string | null;
   revoked_at: string | null;
 }
+
+export interface CreationKit {
+  id: string;
+  title: string;
+  category: Category;
+  summary: string;
+  process: string;
+  voice_name: string;
+  voice_settings: string;
+  zip_path: string | null;
+  voice_sample_path: string | null;
+  video_path: string | null;
+  thumbnail_path: string | null;
+  duration_seconds: number | null;
+  created_at: string;
+}
+
+export interface Character {
+  id: string;
+  name: string;
+  description: string;
+  avatar_path: string | null;
+  created_at: string;
+}
+
+export interface Clip {
+  id: string;
+  character_id: string;
+  emotion: string;
+  tags: string;
+  description: string;
+  video_path: string;
+  thumbnail_path: string | null;
+  duration_seconds: number | null;
+  source: string;
+  created_at: string;
+}
