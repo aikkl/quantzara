@@ -1,0 +1,22 @@
+.studio-grid { display: grid; grid-template-columns: 260px 1fr; gap: 18px; align-items: start; margin: 18px 0 40px; }
+.studio-jobs { display: grid; gap: 6px; position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow: auto; }
+.studio-job {
+  display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line-3);
+  transition: border-color .2s;
+}
+.studio-job strong { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-job.on, .studio-job:hover { border-color: var(--accent-line); }
+.studio-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.studio-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 4px; animation: job-pulse 1.2s ease-in-out infinite; }
+.studio-done { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #34d39914; border: 1px solid #34d39955; color: var(--green); }
+.studio-log { display: grid; gap: 8px; max-height: 60vh; overflow: auto; padding: 4px 2px; }
+.studio-msg p { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: .92rem; line-height: 1.55; }
+.studio-msg.you { justify-self: end; max-width: 85%; padding: 10px 12px; border-radius: 12px 12px 2px 12px; background: var(--surface-3); }
+.studio-msg.claude { max-width: 92%; padding: 10px 12px; border-radius: 12px 12px 12px 2px; background: var(--sunk); border: 1px solid var(--line-3); }
+.studio-msg.step code { display: block; font-size: .75rem; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-msg.error p { color: var(--red); }
+.studio-input { display: grid; gap: 8px; }
+@media (max-width: 900px) {
+  .studio-grid { grid-template-columns: 1fr; }
+  .studio-jobs { position: static; max-height: none; }
+}

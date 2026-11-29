@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SITE_URL } from "@/lib/social/config";
 import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
+import { anthropic, studioConfigured, syncStudio } from "@/lib/studio/agent";
+import { isStudioEffort, isStudioModel } from "@/lib/studio/config";
+import { type StudioInput, type StudioJob, startJob } from "@/lib/studio/jobs";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -350,4 +353,69 @@ export async function deleteClip(id: string): Promise<ActionResult> {
   if (x?.thumbnail_path) await removeObjects(supabase, "thumbnails", [x.thumbnail_path]).catch(() => {});
   if (x) revalidatePath(`/portal/${x.character_id}`);
   return { ok: true, message: "Clip deleted." };
+}
+
+// ---------- Studio (Claude makes videos in Anthropic's sandbox) ----------
+
+export async function setupStudio(): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  if (!studioConfigured()) return { ok: false, message: "Add ANTHROPIC_API_KEY in Vercel first." };
+  try {
+    await syncStudio(supabase);
+    return { ok: true, message: "Claude video studio is ready." };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+export async function createStudioJob(input: {
+  id: string; title: string; category: Category; kit_id: string | null; model: string; effort: string;
+  instructions: string; inputs: StudioInput[]; budget_dollars: number; publish: boolean;
+}): Promise<ActionResult & { id?: string }> {
+  const { supabase, user } = await requireAdmin();
+  if (!studioConfigured()) return { ok: false, message: "Add ANTHROPIC_API_KEY in Vercel first." };
+  if (!/^[0-9a-f-]{36}$/i.test(input.id)) return { ok: false, message: "Bad job id." };
+  if (!input.title.trim()) return { ok: false, message: "Give the video a title." };
+  if (!CATEGORIES.includes(input.category)) return { ok: false, message: "Pick a style." };
+  if (!isStudioModel(input.model) || !isStudioEffort(input.effort)) return { ok: false, message: "Pick a model and effort." };
+  const budget = Math.round(Math.min(Math.max(input.budget_dollars || 20, 1), 200) * 100);
+  const { data: job, error } = await supabase.from("studio_jobs").insert({
+    id: input.id, title: input.title.trim(), category: input.category, kit_id: input.kit_id || null,
+    model: input.model, effort: input.effort, instructions: input.instructions.trim(),
+    inputs: input.inputs.filter((f) => f.path.startsWith(`studio/${input.id}/`)), budget_cents: budget, publish: input.publish,
+    output_path: `studio/${input.id}/final.mp4`, thumbnail_path: `studio-${input.id}.jpg`, created_by: user.id,
+  }).select("*").single<StudioJob>();
+  if (error || !job) return { ok: false, message: error?.message ?? "Couldn't save the job." };
+  try {
+    const sessionId = await startJob(supabase, job);
+    await supabase.from("studio_jobs").update({ session_id: sessionId, status: "running", updated_at: new Date().toISOString() }).eq("id", job.id);
+  } catch (e) {
+    await supabase.from("studio_jobs").update({ status: "error", error: (e as Error).message }).eq("id", job.id);
+    return { ok: false, message: (e as Error).message, id: job.id };
+  }
+  revalidatePath("/studio");
+  return { ok: true, message: "Claude is on it.", id: job.id };
+}
+
+export async function sendStudioMessage(jobId: string, text: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: job } = await supabase.from("studio_jobs").select("session_id, status").eq("id", jobId).single();
+  if (!job?.session_id) return { ok: false, message: "This job has no session." };
+  if (!text.trim()) return { ok: false, message: "Write a message." };
+  try {
+    await anthropic().beta.sessions.events.send(job.session_id, { events: [{ type: "user.message", content: [{ type: "text", text: text.trim() }] }] });
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+  await supabase.from("studio_jobs").update({ status: "running", error: null, updated_at: new Date().toISOString() }).eq("id", jobId);
+  return { ok: true, message: "Sent." };
+}
+
+export async function stopStudioJob(jobId: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: job } = await supabase.from("studio_jobs").select("session_id").eq("id", jobId).single();
+  if (job?.session_id) await anthropic().beta.sessions.events.send(job.session_id, { events: [{ type: "user.interrupt" }] }).catch(() => {});
+  await supabase.from("studio_jobs").update({ status: "stopped", updated_at: new Date().toISOString() }).eq("id", jobId);
+  revalidatePath("/studio");
+  return { ok: true, message: "Stopped." };
 }
