@@ -3,10 +3,10 @@
 import { useRef, useState } from "react";
 import { createVideo } from "@/app/actions";
 import { LANES } from "@/lib/lanes";
-import { createClient } from "@/lib/supabase/client";
+import { discardMedia, uploadMedia } from "@/lib/upload-client";
 import type { Category } from "@/lib/types";
 
-// Supabase free plan rejects single files over 50 MB; raise this if you're on Pro.
+// Keeps uploads quick for distributors on mobile data.
 const MAX_MB = 50;
 
 function videoDuration(file: File): Promise<number | null> {
@@ -35,22 +35,20 @@ export default function UploadVideoForm() {
     setMsg(null);
 
     if (!video || video.size === 0) return setMsg({ ok: false, text: "Choose a video file." });
-    if (video.size > MAX_MB * 1024 * 1024) return setMsg({ ok: false, text: `That file is over ${MAX_MB} MB. Compress it or raise the Supabase upload limit.` });
+    if (video.size > MAX_MB * 1024 * 1024) return setMsg({ ok: false, text: `That file is over ${MAX_MB} MB. Compress it first.` });
 
-    const supabase = createClient();
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const videoPath = `${get("category")}/${stamp}-${safeName(video.name)}`;
 
     setBusy("Uploading video…");
-    const up = await supabase.storage.from("videos").upload(videoPath, video, { contentType: video.type || "video/mp4" });
-    if (up.error) { setBusy(null); return setMsg({ ok: false, text: up.error.message }); }
+    const upErr = await uploadMedia("videos", videoPath, video, video.type || "video/mp4");
+    if (upErr) { setBusy(null); return setMsg({ ok: false, text: upErr }); }
 
     let thumbPath: string | null = null;
     if (thumb && thumb.size > 0) {
       setBusy("Uploading thumbnail…");
       thumbPath = `${stamp}-${safeName(thumb.name)}`;
-      const t = await supabase.storage.from("thumbnails").upload(thumbPath, thumb, { contentType: thumb.type });
-      if (t.error) thumbPath = null;
+      if (await uploadMedia("thumbnails", thumbPath, thumb, thumb.type || "image/jpeg")) thumbPath = null;
     }
 
     setBusy("Saving…");
@@ -68,7 +66,7 @@ export default function UploadVideoForm() {
     setBusy(null);
     setMsg({ ok: r.ok, text: r.message });
     if (r.ok) ref.current?.reset();
-    else await supabase.storage.from("videos").remove([videoPath]);
+    else await discardMedia("videos", [videoPath]);
   }
 
   return (

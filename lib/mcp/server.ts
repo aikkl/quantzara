@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { defaultHashtags } from "@/lib/hashtags";
 import { LANES } from "@/lib/lanes";
 import { SITE_URL } from "@/lib/social/config";
+import { r2Exists, uploadUrl, usesR2 } from "@/lib/storage";
 import type { Category } from "@/lib/types";
 
 // A small MCP server (Streamable HTTP, JSON responses) that lets Claude refill the catalog.
@@ -110,26 +111,39 @@ async function callTool(token: string, name: string, args: Json): Promise<Json> 
         { p_token: token, p_request_id: args.request_id || null, p_style: args.style || null, p_ext: args.file_extension || "mp4" },
       );
       const supabase = db();
-      const [v, t] = await Promise.all([
-        supabase.storage.from("videos").createSignedUploadUrl(slot.video_path),
-        supabase.storage.from("thumbnails").createSignedUploadUrl(slot.thumbnail_path),
-      ]);
-      if (v.error || !v.data) throw new ToolError(`Could not open the upload: ${v.error?.message ?? "unknown error"}`);
       const type = slot.video_path.endsWith(".mov") ? "video/quicktime" : "video/mp4";
+      let videoPut: string;
+      let thumbPut: string | null = null;
+      try {
+        [videoPut, thumbPut] = await Promise.all([
+          uploadUrl(supabase, "videos", slot.video_path, type),
+          uploadUrl(supabase, "thumbnails", slot.thumbnail_path, "image/jpeg").catch(() => null),
+        ]);
+      } catch (e) {
+        throw new ToolError(`Could not open the upload: ${(e as Error).message}`);
+      }
       return {
         upload_id: slot.upload_id,
         style: slot.style,
         style_guide: styleGuide(slot.style),
         expires_at: slot.expires_at,
-        video_upload_url: v.data.signedUrl,
-        thumbnail_upload_url: t.data?.signedUrl ?? null,
-        upload_video_command: `curl -sS -X PUT -H "Content-Type: ${type}" --data-binary @video.${type === "video/mp4" ? "mp4" : "mov"} "${v.data.signedUrl}"`,
-        upload_thumbnail_command: t.data ? `curl -sS -X PUT -H "Content-Type: image/jpeg" --data-binary @thumb.jpg "${t.data.signedUrl}"` : null,
+        video_upload_url: videoPut,
+        thumbnail_upload_url: thumbPut,
+        upload_video_command: `curl -sS -X PUT -H "Content-Type: ${type}" --data-binary @video.${type === "video/mp4" ? "mp4" : "mov"} "${videoPut}"`,
+        upload_thumbnail_command: thumbPut ? `curl -sS -X PUT -H "Content-Type: image/jpeg" --data-binary @thumb.jpg "${thumbPut}"` : null,
         limits: "Video up to 50 MB. A thumbnail is optional (one JPG frame, about 720px wide).",
         next_step: "Run the upload command(s), then call finish_video_upload with this upload_id.",
       };
     }
     case "finish_video_upload": {
+      // With R2 the files aren't visible to Postgres, so check them here first.
+      let externalThumb: boolean | null = null;
+      if (usesR2()) {
+        const slot = await rpc<{ video_path: string; thumbnail_path: string; finished: boolean }>("mcp_upload_slot", { p_token: token, p_upload_id: args.upload_id });
+        if (slot.finished) throw new ToolError("this upload was already finished");
+        if (!(await r2Exists("videos", slot.video_path))) throw new ToolError("the video file has not been uploaded yet (PUT it to video_upload_url first)");
+        externalThumb = await r2Exists("thumbnails", slot.thumbnail_path);
+      }
       const done = await rpc<Json>("mcp_finish_upload", {
         p_token: token,
         p_upload_id: args.upload_id,
@@ -138,6 +152,7 @@ async function callTool(token: string, name: string, args: Json): Promise<Json> 
         p_hashtags: String(args.hashtags ?? ""),
         p_language: args.language ? String(args.language) : null,
         p_duration: args.duration_seconds ? Math.round(Number(args.duration_seconds)) : null,
+        ...(externalThumb === null ? {} : { p_external_thumb: externalThumb }),
       });
       return { ...done, catalog_url: `${SITE_URL}/catalog/${done.video_id}`, message: "Published. Distributors in this style can post it now." };
     }

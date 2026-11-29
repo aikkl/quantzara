@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import { defaultHashtags } from "@/lib/hashtags";
 import { LANES, thumbnailUrl } from "@/lib/lanes";
+import { videoUrls } from "@/lib/storage";
 import { requireApproved } from "@/lib/supabase/server";
 import type { Category } from "@/lib/types";
 import StylePicker, { type StyleOption } from "./StylePicker";
@@ -21,10 +22,8 @@ export default async function ChoosePage() {
   const takenSet = new Set(((taken ?? []) as { style: string }[]).map((t) => t.style));
 
   // Short-lived signed links so the preview clips play without unlocking downloads.
-  const signed = rows.length
-    ? (await supabase.storage.from("videos").createSignedUrls(rows.map((r) => r.video_path), 60 * 60)).data ?? []
-    : [];
-  const urlFor = (path: string) => signed.find((s) => s.path === path)?.signedUrl ?? null;
+  const signed = await videoUrls(supabase, rows.map((r) => r.video_path));
+  const urlFor = (path: string) => signed[path] ?? null;
 
   const options: StyleOption[] = LANES.map((l) => ({
     ...l,

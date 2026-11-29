@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { downloadVideo, videoUrl } from "@/lib/storage";
 import { getAccessToken } from "./accounts";
 import type { SocialPlatform } from "./config";
 import { igContainerStatus, igCreateReel, igPublish } from "./instagram";
@@ -60,13 +61,12 @@ export async function startPublish(
       const acct = await getAccessToken(supabase, userId, platform);
       if (platform === "instagram") {
         // Instagram downloads the file itself from a temporary signed link.
-        const { data: signed } = await supabase.storage.from("videos").createSignedUrl(video.video_path, 60 * 60);
-        if (!signed?.signedUrl) throw new Error("Couldn't prepare the video file.");
-        const containerId = await igCreateReel(acct.externalId, acct.accessToken, signed.signedUrl, input.caption);
+        const link = await videoUrl(supabase, video.video_path);
+        if (!link) throw new Error("Couldn't prepare the video file.");
+        const containerId = await igCreateReel(acct.externalId, acct.accessToken, link, input.caption);
         jobs.push(await update(supabase, job.id, { status: "processing", external_ref: containerId }));
       } else {
-        const { data: file } = await supabase.storage.from("videos").download(video.video_path);
-        if (!file) throw new Error("Couldn't read the video file.");
+        const file = await downloadVideo(supabase, video.video_path);
         const up = await xUploadVideo(acct.accessToken, new Uint8Array(await file.arrayBuffer()), mimeFor(video.video_path));
         if (up.processing) {
           jobs.push(await update(supabase, job.id, { status: "processing", external_ref: up.mediaId }));

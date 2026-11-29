@@ -6,7 +6,9 @@ import type { Claim, ConnectorToken, Post, Profile, RefillRequest, Video } from 
 import { DeleteVideoButton, PublishToggle, ReviewButtons, StatusButtons } from "./AdminActions";
 import BulkUploadForm from "./BulkUploadForm";
 import { CancelRefillButton, ConnectorLinks } from "./ClaudeConnector";
+import StorageCopy from "./StorageCopy";
 import UploadVideoForm from "./UploadVideoForm";
+import { r2Configured, usesR2 } from "@/lib/storage";
 
 const TABS = [
   { id: "review", label: "Post review" },
@@ -14,6 +16,7 @@ const TABS = [
   { id: "videos", label: "Videos" },
   { id: "upload", label: "Upload" },
   { id: "claude", label: "Claude refills" },
+  { id: "storage", label: "Storage" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -148,6 +151,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <UploadVideoForm />
           </div>
         )}
+
+        {tab === "storage" && <StorageCopy backend={usesR2() ? "r2" : "supabase"} configured={r2Configured()} />}
 
         {tab === "claude" && (
           <div className="stack" style={{ gap: 24 }}>

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { createVideo } from "@/app/actions";
 import { LANES } from "@/lib/lanes";
-import { createClient } from "@/lib/supabase/client";
+import { discardMedia, uploadMedia } from "@/lib/upload-client";
 import type { Category } from "@/lib/types";
 
 const MAX_MB = 50;
@@ -84,22 +84,20 @@ export default function BulkUploadForm({ existingTitles }: { existingTitles: str
 
   async function uploadAll() {
     setRunning(true);
-    const supabase = createClient();
     for (const it of items) {
       if (it.status !== "ready" && it.status !== "error") continue;
       patch(it.key, { status: "uploading", note: "Uploading…" });
       try {
         const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const videoPath = `${it.category}/${stamp}-${safe(it.file.name)}`;
-        const up = await supabase.storage.from("videos").upload(videoPath, it.file, { contentType: it.file.type || "video/mp4" });
-        if (up.error) throw new Error(up.error.message);
+        const upErr = await uploadMedia("videos", videoPath, it.file, it.file.type || "video/mp4");
+        if (upErr) throw new Error(upErr);
 
         const { blob, seconds } = await frameThumb(it.file);
         let thumbPath: string | null = null;
         if (blob) {
           thumbPath = `${stamp}-${safe(it.file.name.replace(/\.[a-z0-9]+$/i, ""))}.jpg`;
-          const t = await supabase.storage.from("thumbnails").upload(thumbPath, blob, { contentType: "image/jpeg" });
-          if (t.error) thumbPath = null;
+          if (await uploadMedia("thumbnails", thumbPath, blob, "image/jpeg")) thumbPath = null;
         }
 
         const r = await createVideo({
@@ -107,7 +105,7 @@ export default function BulkUploadForm({ existingTitles }: { existingTitles: str
           hashtags: "", category: it.category, language: "English",
           video_path: videoPath, thumbnail_path: thumbPath, duration_seconds: seconds,
         });
-        if (!r.ok) { await supabase.storage.from("videos").remove([videoPath]); throw new Error(r.message); }
+        if (!r.ok) { await discardMedia("videos", [videoPath]); throw new Error(r.message); }
         patch(it.key, { status: "done", note: "Added" });
       } catch (e) {
         patch(it.key, { status: "error", note: (e as Error).message });

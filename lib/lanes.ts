@@ -24,6 +24,7 @@ export const platformLabel = (p: Platform) => PLATFORMS.find((x) => x.id === p)?
 
 export function thumbnailUrl(path: string | null) {
   if (!path) return null;
+  if (process.env.NEXT_PUBLIC_STORAGE_BACKEND === "r2") return `${process.env.NEXT_PUBLIC_R2_PUBLIC_URL}/${path}`;
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/thumbnails/${path}`;
 }
 

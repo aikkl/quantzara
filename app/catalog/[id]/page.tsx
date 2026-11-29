@@ -7,6 +7,7 @@ import type { Claim, Post, Video } from "@/lib/types";
 import CaptionBox from "@/components/CaptionBox";
 import { defaultHashtags } from "@/lib/hashtags";
 import { listLinked } from "@/lib/social/accounts";
+import { videoUrl } from "@/lib/storage";
 import ClaimPanel from "./ClaimPanel";
 
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -16,12 +17,10 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
   const { data: video } = await supabase.from("videos").select("*").eq("id", id).maybeSingle<Video>();
   if (!video) notFound();
 
-  const [{ data: claim }, { data: preview }, { data: download }] = await Promise.all([
+  const [{ data: claim }, previewUrl, downloadUrl] = await Promise.all([
     supabase.from("claims").select("*").eq("video_id", id).eq("distributor_id", user.id).maybeSingle<Claim>(),
-    supabase.storage.from("videos").createSignedUrl(video.video_path, 60 * 60),
-    supabase.storage.from("videos").createSignedUrl(video.video_path, 60 * 60, {
-      download: `${video.title.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`,
-    }),
+    videoUrl(supabase, video.video_path),
+    videoUrl(supabase, video.video_path, 60 * 60, `${video.title.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`),
   ]);
 
   const linked = claim ? await listLinked(supabase, user.id) : [];
@@ -40,8 +39,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
       <main className="container">
         <p style={{ paddingTop: 24 }}><Link className="muted small" href="/catalog">← Back to catalog</Link></p>
         <div className="detail">
-          {preview?.signedUrl ? (
-            <video className="player" src={preview.signedUrl} controls playsInline preload="metadata" />
+          {previewUrl ? (
+            <video className="player" src={previewUrl} controls playsInline preload="metadata" />
           ) : (
             <div className="empty">The video file couldn't be loaded.</div>
           )}
@@ -64,7 +63,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
               claimId={claim?.id ?? null}
               downloadedAt={claim?.downloaded_at ?? null}
               postedAt={claim?.posted_at ?? null}
-              downloadUrl={download?.signedUrl ?? null}
+              downloadUrl={downloadUrl}
               linked={linked.map((l) => ({ platform: l.platform, username: l.username }))}
               defaultCaption={defaultCaption}
               postCount={posts?.length ?? 0}

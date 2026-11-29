@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SITE_URL } from "@/lib/social/config";
+import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -166,6 +167,24 @@ export async function createVideo(input: {
   return { ok: true, message: "Video added to the catalog." };
 }
 
+/** A signed URL the admin's browser can PUT a file to (Cloudflare R2). */
+export async function presignUpload(bucket: Bucket, path: string, contentType: string): Promise<ActionResult & { url?: string }> {
+  await requireAdmin();
+  if (bucket !== "videos" && bucket !== "thumbnails") return { ok: false, message: "Unknown bucket." };
+  try {
+    return { ok: true, message: "", url: await r2UploadUrl(bucket, path, contentType) };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+export async function discardUpload(bucket: Bucket, paths: string[]): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  if (bucket !== "videos" && bucket !== "thumbnails") return { ok: false, message: "Unknown bucket." };
+  await removeObjects(supabase, bucket, paths).catch(() => {});
+  return { ok: true, message: "Removed." };
+}
+
 export async function setVideoPublished(videoId: string, isPublished: boolean): Promise<ActionResult> {
   const { supabase } = await requireAdmin();
   const { error } = await supabase.from("videos").update({ is_published: isPublished }).eq("id", videoId);
@@ -180,8 +199,8 @@ export async function deleteVideo(videoId: string): Promise<ActionResult> {
   const { data: v } = await supabase.from("videos").select("video_path, thumbnail_path").eq("id", videoId).single();
   const { error } = await supabase.from("videos").delete().eq("id", videoId);
   if (error) return { ok: false, message: error.message };
-  if (v?.video_path) await supabase.storage.from("videos").remove([v.video_path]);
-  if (v?.thumbnail_path) await supabase.storage.from("thumbnails").remove([v.thumbnail_path]);
+  if (v?.video_path) await removeObjects(supabase, "videos", [v.video_path]);
+  if (v?.thumbnail_path) await removeObjects(supabase, "thumbnails", [v.thumbnail_path]);
   revalidatePath("/admin");
   revalidatePath("/catalog");
   return { ok: true, message: "Video deleted." };
@@ -225,4 +244,34 @@ export async function cancelRefill(id: string): Promise<ActionResult> {
   if (error) return { ok: false, message: error.message };
   revalidatePath("/admin");
   return { ok: true, message: "Refill cancelled." };
+}
+
+// ---------- Storage move (Supabase -> Cloudflare R2) ----------
+
+export type CopyItem = { bucket: Bucket; path: string; from: string; to: string; done: boolean };
+
+/** Every catalog file with a link to read it from Supabase and a link to write it to R2. */
+export async function storageCopyPlan(): Promise<ActionResult & { items?: CopyItem[] }> {
+  const { supabase } = await requireAdmin();
+  if (!r2Configured()) return { ok: false, message: "Add the Cloudflare R2 keys in Vercel first." };
+  const { data: videos, error } = await supabase.from("videos").select("video_path, thumbnail_path");
+  if (error) return { ok: false, message: error.message };
+
+  const files: { bucket: Bucket; path: string }[] = [];
+  for (const v of videos ?? []) {
+    files.push({ bucket: "videos", path: v.video_path });
+    if (v.thumbnail_path) files.push({ bucket: "thumbnails", path: v.thumbnail_path });
+  }
+  try {
+    const items = await Promise.all(files.map(async ({ bucket, path }) => {
+      const from = bucket === "videos"
+        ? (await supabase.storage.from("videos").createSignedUrl(path, 7200)).data?.signedUrl ?? ""
+        : supabase.storage.from("thumbnails").getPublicUrl(path).data.publicUrl;
+      const type = bucket === "thumbnails" ? "image/jpeg" : path.endsWith(".mov") ? "video/quicktime" : "video/mp4";
+      return { bucket, path, from, to: await r2UploadUrl(bucket, path, type), done: await r2Exists(bucket, path) };
+    }));
+    return { ok: true, message: "", items };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
 }
