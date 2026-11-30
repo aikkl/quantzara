@@ -34,7 +34,10 @@ export interface StudioJob {
   updated_at: string;
 }
 
-export type StudioMessage = { id: string; role: "you" | "claude" | "step" | "error"; text: string; at: string };
+export type StudioMessage = { id: string; role: "you" | "claude" | "step" | "error"; text: string; at: string; files?: string[] };
+
+/** Marker before the download links appended to a follow-up message that carries new files. */
+export const FILES_MARKER = "\n\nNew files (download each with curl -L -o <name> '<url>'):";
 
 /** Writes a manifest of the clip library so the sandbox can pull b-roll by character and emotion. */
 async function libraryManifestUrl(supabase: SupabaseClient, jobId: string): Promise<{ url: string; clips: number } | null> {
@@ -138,8 +141,16 @@ export async function refreshJob(supabase: SupabaseClient, job: StudioJob): Prom
   events.forEach((e, i) => {
     const ev = e as unknown as { id: string; type: string; processed_at: string; content?: unknown; name?: string; input?: Record<string, unknown>; stop_reason?: { type: string }; error?: { message?: string; type?: string } };
     if (ev.type === "user.message") {
+      lastIdle = null; // a newer message means Claude has work to do, even if the session hasn't flipped to running yet
       const t = textOf(ev.content);
-      messages.push({ id: ev.id, role: "you", text: i === 0 && t.startsWith("Job: make the video") ? "Started the job with the files and settings above." : t, at: ev.processed_at });
+      if (i === 0 && t.startsWith("Job: make the video")) {
+        messages.push({ id: ev.id, role: "you", text: job.instructions || `Make "${job.title}".`, files: job.inputs.map((f) => f.name), at: ev.processed_at });
+      } else {
+        const [withLinks] = t.split("\n\nThis is a revision of the finished video.");
+        const [body, links] = withLinks.split(FILES_MARKER);
+        const files = links ? [...links.matchAll(/^- (.+?): https?:\/\//gm)].map((m) => m[1]) : undefined;
+        messages.push({ id: ev.id, role: "you", text: body.trim(), files, at: ev.processed_at });
+      }
     } else if (ev.type === "agent.message") {
       const t = textOf(ev.content);
       const m = t.match(/RESULT:\s*(\{.*\})\s*$/m);

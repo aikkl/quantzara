@@ -1,18 +1,16 @@
 import Link from "next/link";
 import Header from "@/components/Header";
-import { LANES } from "@/lib/lanes";
 import { studioConfigured } from "@/lib/studio/agent";
 import type { StudioJob } from "@/lib/studio/jobs";
 import { requireAdmin } from "@/lib/supabase/server";
-import { NewJobForm, SetupButton, StudioChat } from "./StudioClient";
+import { NewChat, SetupButton, StudioChat } from "./StudioClient";
 import "./studio.css";
 
-const STATUS: Record<StudioJob["status"], string> = {
-  starting: "Starting", running: "Claude is working", waiting: "Waiting for you", finishing: "Saving",
-  done: "Done", error: "Error", stopped: "Stopped",
+const DOT: Record<StudioJob["status"], string> = {
+  starting: "violet", running: "violet", waiting: "amber", finishing: "violet", done: "green", error: "red", stopped: "",
 };
 
-// Studio: upload footage and narration, chat with Claude, and get a finished video in the catalog.
+// Studio: a chat with Claude that makes videos and saves them to the catalog.
 export default async function StudioPage({ searchParams }: { searchParams: Promise<{ job?: string }> }) {
   const { supabase } = await requireAdmin();
   const selected = (await searchParams).job;
@@ -29,33 +27,18 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <Header active="studio" />
-      <main className="container studio">
-        <div className="row-head" style={{ paddingTop: 32 }}>
-          <div>
-            <p className="eyebrow">Studio</p>
-            <h1 style={{ fontSize: "clamp(1.8rem, 3.4vw, 2.6rem)" }}>Make a video with Claude</h1>
-            <p className="section-blurb">
-              Upload the footage and the narration or script, pick a creation kit and a model, and chat. Claude edits and renders the
-              video in Anthropic&apos;s cloud and it lands in your catalog.
-            </p>
-          </div>
+      <main className="studio-app">
+        <aside className="chat-list" aria-label="Video chats">
+          <Link className="new-chat" href="/studio">＋ New video</Link>
+          {list.map((j) => (
+            <Link key={j.id} className={`chat-item ${job?.id === j.id ? "on" : ""}`} href={`/studio?job=${j.id}`}>
+              <span className={`dot ${DOT[j.status]}`} aria-hidden="true" />
+              <span className="chat-item-title">{j.title}</span>
+            </Link>
+          ))}
           {!ready && <SetupButton keySet={keySet} />}
-        </div>
-
-        <div className="studio-grid">
-          <aside className="studio-jobs" aria-label="Jobs">
-            <Link className={`studio-job ${!job ? "on" : ""}`} href="/studio"><strong>+ New video</strong></Link>
-            {list.map((j) => (
-              <Link key={j.id} className={`studio-job ${job?.id === j.id ? "on" : ""}`} href={`/studio?job=${j.id}`}>
-                <strong>{j.title}</strong>
-                <span className="muted small">{LANES.find((l) => l.id === j.category)?.title} · {STATUS[j.status]}</span>
-              </Link>
-            ))}
-          </aside>
-          <section className="studio-main">
-            {job ? <StudioChat initialJob={job} /> : <NewJobForm kits={(kits ?? []) as { id: string; title: string; category: string }[]} disabled={!keySet} />}
-          </section>
-        </div>
+        </aside>
+        {job ? <StudioChat key={job.id} initialJob={job} /> : <NewChat kits={(kits ?? []) as { id: string; title: string; category: string }[]} disabled={!keySet} />}
       </main>
     </>
   );

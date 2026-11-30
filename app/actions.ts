@@ -4,10 +4,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SITE_URL } from "@/lib/social/config";
-import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
+import { type Bucket, r2Configured, r2DownloadUrl, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
 import { anthropic, studioConfigured, syncStudio } from "@/lib/studio/agent";
 import { isStudioEffort, isStudioModel } from "@/lib/studio/config";
-import { type StudioInput, type StudioJob, startJob } from "@/lib/studio/jobs";
+import { FILES_MARKER, type StudioInput, type StudioJob, startJob } from "@/lib/studio/jobs";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -397,13 +397,33 @@ export async function createStudioJob(input: {
   return { ok: true, message: "Claude is on it.", id: job.id };
 }
 
-export async function sendStudioMessage(jobId: string, text: string): Promise<ActionResult> {
+export async function sendStudioMessage(jobId: string, text: string, files: StudioInput[] = []): Promise<ActionResult> {
   const { supabase } = await requireAdmin();
-  const { data: job } = await supabase.from("studio_jobs").select("session_id, status").eq("id", jobId).single();
+  const { data: job } = await supabase.from("studio_jobs").select("session_id, status, inputs, output_path, thumbnail_path").eq("id", jobId).single();
   if (!job?.session_id) return { ok: false, message: "This job has no session." };
-  if (!text.trim()) return { ok: false, message: "Write a message." };
+  if (job.status === "stopped") return { ok: false, message: "This chat was stopped. Start a new video." };
+  const own = files.filter((f) => f.path.startsWith(`studio/${jobId}/`));
+  if (!text.trim() && !own.length) return { ok: false, message: "Write a message." };
+  let body = text.trim() || "Here are more files.";
+  if (own.length) {
+    const links = await Promise.all(own.map(async (f) => `- ${f.name}: ${await r2DownloadUrl("videos", f.path, 24 * 3600)}`));
+    body += `${FILES_MARKER}\n${links.join("\n")}`;
+    await supabase.from("studio_jobs").update({ inputs: [...((job.inputs as StudioInput[]) ?? []), ...own] }).eq("id", jobId);
+  }
+  if (job.status === "done") {
+    // A revision: fresh upload links (the first ones expire after a day). The new cut replaces the catalog video in place.
+    const [videoPut, thumbPut] = await Promise.all([
+      r2UploadUrl("videos", job.output_path, "video/mp4", 24 * 3600),
+      r2UploadUrl("thumbnails", job.thumbnail_path, "image/jpeg", 24 * 3600),
+    ]);
+    body += [
+      "", "", "This is a revision of the finished video. When it's ready, upload it with these commands (each must print 200), then end with the RESULT line:",
+      `curl -sS -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: video/mp4" --data-binary @final.mp4 "${videoPut}"`,
+      `curl -sS -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: image/jpeg" --data-binary @thumb.jpg "${thumbPut}"`,
+    ].join("\n");
+  }
   try {
-    await anthropic().beta.sessions.events.send(job.session_id, { events: [{ type: "user.message", content: [{ type: "text", text: text.trim() }] }] });
+    await anthropic().beta.sessions.events.send(job.session_id, { events: [{ type: "user.message", content: [{ type: "text", text: body }] }] });
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }

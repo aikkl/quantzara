@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { r2DownloadUrl } from "@/lib/storage";
 import { refreshJob, type StudioJob } from "@/lib/studio/jobs";
 import { getSession } from "@/lib/supabase/server";
 
@@ -13,7 +14,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { data: job } = await supabase.from("studio_jobs").select("*").eq("id", id).maybeSingle<StudioJob>();
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });
   try {
-    return NextResponse.json(await refreshJob(supabase, job));
+    const result = await refreshJob(supabase, job);
+    const videoUrl = result.job.status === "done" ? await r2DownloadUrl("videos", result.job.output_path, 3600) : null;
+    return NextResponse.json({ ...result, video_url: videoUrl });
   } catch (e) {
     return NextResponse.json({ job, messages: [], error: (e as Error).message });
   }
