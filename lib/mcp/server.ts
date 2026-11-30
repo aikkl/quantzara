@@ -236,7 +236,7 @@ async function callTool(token: string, name: string, args: Json): Promise<Json> 
         thumbnail_upload_url: thumbPut,
         upload_video_command: `curl -sS -X PUT -H "Content-Type: ${type}" --data-binary @video.${type === "video/mp4" ? "mp4" : "mov"} "${videoPut}"`,
         upload_thumbnail_command: thumbPut ? `curl -sS -X PUT -H "Content-Type: image/jpeg" --data-binary @thumb.jpg "${thumbPut}"` : null,
-        limits: "Video up to 50 MB. A thumbnail is optional (one JPG frame, about 720px wide).",
+        limits: "One file up to 5 GB (no need to shrink long videos). A thumbnail is optional (one JPG frame, about 720px wide).",
         next_step: "Run the upload command(s), then call finish_video_upload with this upload_id.",
       };
     }
