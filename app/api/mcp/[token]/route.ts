@@ -23,6 +23,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const batch = Array.isArray(body);
   const messages = (batch ? body : [body]) as Parameters<typeof handleMessage>[1][];
+  console.log("mcp request", messages.map((m) => m?.method), req.headers.get("mcp-protocol-version"));
   const replies = (await Promise.all(messages.map((m) => handleMessage(token, m)))).filter(Boolean);
 
   if (replies.length === 0) return new NextResponse(null, { status: 202 });

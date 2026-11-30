@@ -383,8 +383,12 @@ export async function handleMessage(token: string, msg: RpcMessage): Promise<Jso
   switch (method) {
     case "initialize": {
       const asked = String(params.protocolVersion ?? "");
+      // Answer with the client's version when it's a newer dated one too: this server only uses
+      // plain tools, which every version supports, and a mismatch makes some clients fall back to OAuth.
+      const version = PROTOCOL_VERSIONS.includes(asked) || /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : PROTOCOL_VERSIONS[0];
+      console.log("mcp initialize", { asked, answered: version, client: (params.clientInfo as Json | undefined)?.name });
       return ok({
-        protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+        protocolVersion: version,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "quantzara", title: "QuantZara", version: "1.0.0" },
         instructions: INSTRUCTIONS,
