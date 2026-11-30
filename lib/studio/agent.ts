@@ -51,6 +51,8 @@ export const STUDIO_ENVIRONMENT = {
     networking: {
       type: "limited" as const,
       allow_package_managers: true,
+      // MCP servers the session declares (the Portal chat's QuantZara connector) may be reached too.
+      allow_mcp_servers: true,
       allowed_hosts: ["*.r2.cloudflarestorage.com", "*.r2.dev"],
     },
     packages: { apt: ["ffmpeg", "fonts-dejavu-core", "fonts-liberation"], pip: ["pillow", "numpy"] },
