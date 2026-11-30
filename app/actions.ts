@@ -8,6 +8,7 @@ import { type Bucket, r2Configured, r2DownloadUrl, r2Exists, r2UploadUrl, remove
 import { anthropic, studioConfigured, syncStudio } from "@/lib/studio/agent";
 import { isStudioEffort, isStudioModel } from "@/lib/studio/config";
 import { FILES_MARKER, type StudioInput, type StudioJob, startJob } from "@/lib/studio/jobs";
+import { PORTAL_PREFIX, startPortalJob } from "@/lib/studio/portal";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -397,11 +398,41 @@ export async function createStudioJob(input: {
   return { ok: true, message: "Claude is on it.", id: job.id };
 }
 
+/** Starts a Portal chat: Claude cuts attached videos into clips and files them by character and emotion. */
+export async function createPortalChat(input: {
+  id: string; model: string; effort: string; instructions: string; inputs: StudioInput[]; budget_dollars: number;
+}): Promise<ActionResult & { id?: string }> {
+  const { supabase, user } = await requireAdmin();
+  if (!studioConfigured()) return { ok: false, message: "Add ANTHROPIC_API_KEY in Vercel first." };
+  if (!/^[0-9a-f-]{36}$/i.test(input.id)) return { ok: false, message: "Bad chat id." };
+  if (!isStudioModel(input.model) || !isStudioEffort(input.effort)) return { ok: false, message: "Pick a model and effort." };
+  const inputs = input.inputs.filter((f) => f.path.startsWith(`studio/${input.id}/`));
+  const text = input.instructions.trim();
+  if (!text && !inputs.length) return { ok: false, message: "Write a message or attach a video." };
+  const title = (text.split(/\r?\n/)[0] || `Cut ${inputs[0]?.name ?? "a video"}`).slice(0, 80);
+  const budget = Math.round(Math.min(Math.max(input.budget_dollars || 10, 1), 200) * 100);
+  const { data: job, error } = await supabase.from("studio_jobs").insert({
+    id: input.id, title, category: "traders", kit_id: null, model: input.model, effort: input.effort,
+    instructions: text, inputs, budget_cents: budget, publish: false,
+    output_path: `${PORTAL_PREFIX}${input.id}`, thumbnail_path: "", created_by: user.id,
+  }).select("*").single<StudioJob>();
+  if (error || !job) return { ok: false, message: error?.message ?? "Couldn't save the chat." };
+  try {
+    const sessionId = await startPortalJob(supabase, job, user.id);
+    await supabase.from("studio_jobs").update({ session_id: sessionId, status: "running", updated_at: new Date().toISOString() }).eq("id", job.id);
+  } catch (e) {
+    await supabase.from("studio_jobs").update({ status: "error", error: (e as Error).message }).eq("id", job.id);
+    return { ok: false, message: (e as Error).message, id: job.id };
+  }
+  revalidatePath("/portal");
+  return { ok: true, message: "Claude is on it.", id: job.id };
+}
+
 export async function sendStudioMessage(jobId: string, text: string, files: StudioInput[] = []): Promise<ActionResult> {
   const { supabase } = await requireAdmin();
   const { data: job } = await supabase.from("studio_jobs").select("session_id, status, inputs, output_path, thumbnail_path").eq("id", jobId).single();
   if (!job?.session_id) return { ok: false, message: "This job has no session." };
-  if (job.status === "stopped") return { ok: false, message: "This chat was stopped. Start a new video." };
+  if (job.status === "stopped") return { ok: false, message: "This chat was stopped. Start a new one." };
   const own = files.filter((f) => f.path.startsWith(`studio/${jobId}/`));
   if (!text.trim() && !own.length) return { ok: false, message: "Write a message." };
   let body = text.trim() || "Here are more files.";

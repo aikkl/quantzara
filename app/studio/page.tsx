@@ -15,7 +15,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const { supabase } = await requireAdmin();
   const selected = (await searchParams).job;
   const [{ data: jobs }, { data: kits }, { data: settings }] = await Promise.all([
-    supabase.from("studio_jobs").select("*").order("created_at", { ascending: false }).limit(50),
+    supabase.from("studio_jobs").select("*").not("output_path", "like", "portal/%").order("created_at", { ascending: false }).limit(50),
     supabase.from("creation_kits").select("id, title, category").order("created_at", { ascending: false }),
     supabase.from("studio_settings").select("key").eq("key", "agent_id"),
   ]);

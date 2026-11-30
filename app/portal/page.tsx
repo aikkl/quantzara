@@ -3,10 +3,18 @@ import CopyButton from "@/components/CopyButton";
 import Header from "@/components/Header";
 import { emotionLabel } from "@/lib/emotions";
 import { thumbnailUrl } from "@/lib/lanes";
+import { studioConfigured } from "@/lib/studio/agent";
+import type { StudioJob } from "@/lib/studio/jobs";
 import { requireAdmin } from "@/lib/supabase/server";
 import type { Character } from "@/lib/types";
+import { NewChat, StudioChat } from "../studio/StudioClient";
 import { AddCharacterForm } from "./PortalForms";
+import "../studio/studio.css";
 import "./portal.css";
+
+const DOT: Record<StudioJob["status"], string> = {
+  starting: "violet", running: "violet", waiting: "green", finishing: "violet", done: "green", error: "red", stopped: "",
+};
 
 const DISSECT_PROMPT = `Use the QuantZara connector. I'm attaching a video. Cut it into scenes and file every usable scene in Portal Creation:
 1. Find the cuts (e.g. ffmpeg scene detection) and split the video into one clip per scene. Skip title cards, black frames and clips under 1 second.
@@ -16,12 +24,16 @@ const DISSECT_PROMPT = `Use the QuantZara connector. I'm attaching a video. Cut 
 5. When done, tell me how many clips you added per character and emotion.`;
 
 // Portal Creation: a library of short clips per character and emotion that Claude builds videos from.
-export default async function PortalPage() {
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ chat?: string }> }) {
   const { supabase } = await requireAdmin();
-  const [{ data: chars }, { data: clips }] = await Promise.all([
+  const selected = (await searchParams).chat;
+  const [{ data: chars }, { data: clips }, { data: jobs }] = await Promise.all([
     supabase.from("characters").select("*").order("name"),
     supabase.from("clips").select("character_id, emotion"),
+    supabase.from("studio_jobs").select("*").like("output_path", "portal/%").order("created_at", { ascending: false }).limit(30),
   ]);
+  const chats = (jobs ?? []) as StudioJob[];
+  const chat = chats.find((j) => j.id === selected);
   const characters = (chars ?? []) as Character[];
   const counts = new Map<string, Map<string, number>>();
   for (const c of clips ?? []) {
@@ -42,6 +54,19 @@ export default async function PortalPage() {
             (crying, celebrating, thinking…) from here.
           </p>
         </div>
+
+        <section className="studio-app embedded" aria-label="Chat with Claude about the clip library">
+          <aside className="chat-list" aria-label="Library chats">
+            <Link className="new-chat" href="/portal" scroll={false}>＋ New chat</Link>
+            {chats.map((j) => (
+              <Link key={j.id} className={`chat-item ${chat?.id === j.id ? "on" : ""}`} href={`/portal?chat=${j.id}`} scroll={false}>
+                <span className={`dot ${DOT[j.status]}`} aria-hidden="true" />
+                <span className="chat-item-title">{j.title}</span>
+              </Link>
+            ))}
+          </aside>
+          {chat ? <StudioChat key={chat.id} initialJob={chat} mode="portal" /> : <NewChat mode="portal" disabled={!studioConfigured()} />}
+        </section>
 
         <div className="stats">
           <div className="panel stat"><span className="muted small">Characters</span><b>{characters.length}</b></div>
@@ -80,11 +105,11 @@ export default async function PortalPage() {
           <AddCharacterForm />
           <div className="panel stack">
             <div className="row-head" style={{ margin: 0 }}>
-              <h2 style={{ fontSize: "1.2rem" }}>Cut a video with Claude</h2>
+              <h2 style={{ fontSize: "1.2rem" }}>Or use your claude.ai chat</h2>
               <CopyButton text={DISSECT_PROMPT} label="Copy prompt" />
             </div>
             <p className="muted small" style={{ margin: 0 }}>
-              In a Claude chat with the QuantZara connector on, attach the video and paste this. Claude cuts it into scenes, sorts them by
+              No API cost on your plan: in a Claude chat with the QuantZara connector on, attach the video and paste this. Claude cuts it into scenes, sorts them by
               character and emotion, adds new characters with a screenshot, and uploads the clips here.
             </p>
             <pre className="process">{DISSECT_PROMPT}</pre>

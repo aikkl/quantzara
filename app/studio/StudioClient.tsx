@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { createStudioJob, sendStudioMessage, setupStudio, stopStudioJob } from "@/app/actions";
+import { createPortalChat, createStudioJob, sendStudioMessage, setupStudio, stopStudioJob } from "@/app/actions";
 import { LANES } from "@/lib/lanes";
 import { safeName } from "@/lib/media-client";
 import { STUDIO_EFFORTS, STUDIO_MODELS } from "@/lib/studio/config";
@@ -102,8 +102,31 @@ export function SetupButton({ keySet }: { keySet: boolean }) {
   );
 }
 
-/** Empty chat: pick style/kit/model, type what you want, attach files, send. */
-export function NewChat({ kits, disabled }: { kits: Kit[]; disabled: boolean }) {
+export type ChatMode = "video" | "portal";
+
+const PORTAL_SUGGESTIONS = [
+  "Cut this video into clips and file each one by character and emotion.",
+  "Which characters do we have, and which emotions are missing clips?",
+  "Find 5 clips of someone stressed or crying for a hard-times scene.",
+];
+
+const COPY: Record<ChatMode, { heading: string; blurb: string; placeholder: string; home: string }> = {
+  video: {
+    heading: "What video should we make?",
+    blurb: "Attach footage, narration, music or a script with ＋, describe the video, and Claude makes it and puts it in your catalog.",
+    placeholder: "Describe the video you want…",
+    home: "/studio",
+  },
+  portal: {
+    heading: "Ask Claude about your clip library",
+    blurb: "Attach a video with ＋ and Claude cuts it into clips, sorts them by character and emotion, and files them here. Or ask what's in the library.",
+    placeholder: "Attach a video to cut, or ask about the clips…",
+    home: "/portal",
+  },
+};
+
+/** Empty chat: pick options, type what you want, attach files, send. */
+export function NewChat({ kits = [], disabled, mode = "video" }: { kits?: Kit[]; disabled: boolean; mode?: ChatMode }) {
   const router = useRouter();
   const [id] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState<string | null>(null);
@@ -111,24 +134,27 @@ export function NewChat({ kits, disabled }: { kits: Kit[]; disabled: boolean }) 
   const [category, setCategory] = useState<Category>("traders");
   const [kit, setKit] = useState<string>(kits.find((k) => k.category === "traders")?.id ?? "");
   const [model, setModel] = useState<string>("claude-opus-5-5");
-  const [effort, setEffort] = useState<string>("xhigh");
-  const [budget, setBudget] = useState(20);
+  const [effort, setEffort] = useState<string>(mode === "portal" ? "high" : "xhigh");
+  const [budget, setBudget] = useState(mode === "portal" ? 10 : 20);
   const [publish, setPublish] = useState(true);
   const [draft, setDraft] = useState<string | null>(null);
+  const copy = COPY[mode];
 
   async function send(text: string, files: File[]) {
-    if (disabled) { setErr("The Studio needs an Anthropic API key first."); return false; }
+    if (disabled) { setErr("This needs an Anthropic API key first."); return false; }
     setErr(null);
     try {
       const inputs = await uploadAll(id, files, setBusy);
       setBusy("Starting…");
       const firstLine = text.trim().split("\n")[0] || files[0]?.name || "New video";
-      const r = await createStudioJob({
-        id, title: firstLine.slice(0, 80), category, kit_id: kit || null, model, effort,
-        instructions: text.trim(), inputs, budget_dollars: budget, publish,
-      });
+      const r = mode === "portal"
+        ? await createPortalChat({ id, model, effort, instructions: text.trim(), inputs, budget_dollars: budget })
+        : await createStudioJob({
+          id, title: firstLine.slice(0, 80), category, kit_id: kit || null, model, effort,
+          instructions: text.trim(), inputs, budget_dollars: budget, publish,
+        });
       setBusy(null);
-      if (r.id) router.push(`/studio?job=${r.id}`);
+      if (r.id) router.push(mode === "portal" ? `/portal?chat=${r.id}` : `/studio?job=${r.id}`, { scroll: false });
       if (!r.ok) { setErr(r.message); return false; }
       return true;
     } catch (e) {
@@ -141,24 +167,28 @@ export function NewChat({ kits, disabled }: { kits: Kit[]; disabled: boolean }) 
   return (
     <div className="chat-pane">
       <div className="chat-scroll chat-empty">
-        <h1>What video should we make?</h1>
-        <p className="muted">Attach footage, narration, music or a script with ＋, describe the video, and Claude makes it and puts it in your catalog.</p>
+        <h1>{copy.heading}</h1>
+        <p className="muted">{copy.blurb}</p>
         <div className="suggestions">
-          {SUGGESTIONS.map((s) => <button key={s} type="button" className="suggestion" onClick={() => setDraft(s)}>{s}</button>)}
+          {(mode === "portal" ? PORTAL_SUGGESTIONS : SUGGESTIONS).map((s) => <button key={s} type="button" className="suggestion" onClick={() => setDraft(s)}>{s}</button>)}
         </div>
         {draft && <p className="small muted">Copied into the message box below. Edit it, attach your files, and send.</p>}
       </div>
       {err && <p className="form-msg error chat-err" role="status">{err}</p>}
-      <ComposerWithDraft draft={draft} onSend={send} busy={busy}>
-        <select className="pill" value={category} aria-label="Style" onChange={(e) => {
-          const c = e.target.value as Category; setCategory(c); setKit(kits.find((k) => k.category === c)?.id ?? "");
-        }}>
-          {LANES.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-        </select>
-        <select className="pill" value={kit} aria-label="Creation kit" onChange={(e) => setKit(e.target.value)}>
-          <option value="">No kit</option>
-          {kits.map((k) => <option key={k.id} value={k.id}>Kit: {k.title}</option>)}
-        </select>
+      <ComposerWithDraft draft={draft} onSend={send} busy={busy} placeholder={copy.placeholder}>
+        {mode === "video" && (
+          <>
+            <select className="pill" value={category} aria-label="Style" onChange={(e) => {
+              const c = e.target.value as Category; setCategory(c); setKit(kits.find((k) => k.category === c)?.id ?? "");
+            }}>
+              {LANES.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
+            </select>
+            <select className="pill" value={kit} aria-label="Creation kit" onChange={(e) => setKit(e.target.value)}>
+              <option value="">No kit</option>
+              {kits.map((k) => <option key={k.id} value={k.id}>Kit: {k.title}</option>)}
+            </select>
+          </>
+        )}
         <select className="pill" value={model} aria-label="Model" onChange={(e) => setModel(e.target.value)}>
           {STUDIO_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
@@ -166,15 +196,15 @@ export function NewChat({ kits, disabled }: { kits: Kit[]; disabled: boolean }) 
           {STUDIO_EFFORTS.map((x) => <option key={x.id} value={x.id}>{x.label} effort</option>)}
         </select>
         <label className="pill">Cap $<input type="number" min={1} max={200} value={budget} onChange={(e) => setBudget(Number(e.target.value) || 20)} aria-label="Spending cap in dollars" /></label>
-        <label className="pill"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> To catalog</label>
+        {mode === "video" && <label className="pill"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> To catalog</label>}
       </ComposerWithDraft>
     </div>
   );
 }
 
 // Lets a suggestion fill the composer without making Composer itself controlled from outside.
-function ComposerWithDraft({ draft, ...props }: { draft: string | null } & Omit<Parameters<typeof Composer>[0], "placeholder" | "initialText">) {
-  return <Composer key={draft ?? ""} {...props} initialText={draft ?? ""} placeholder="Describe the video you want…" />;
+function ComposerWithDraft({ draft, ...props }: { draft: string | null } & Omit<Parameters<typeof Composer>[0], "initialText">) {
+  return <Composer key={draft ?? ""} {...props} initialText={draft ?? ""} />;
 }
 
 const STATUS_LABEL: Record<StudioJob["status"], string> = {
@@ -182,7 +212,7 @@ const STATUS_LABEL: Record<StudioJob["status"], string> = {
   done: "Done", error: "Error", stopped: "Stopped",
 };
 
-export function StudioChat({ initialJob }: { initialJob: StudioJob }) {
+export function StudioChat({ initialJob, mode = "video" }: { initialJob: StudioJob; mode?: ChatMode }) {
   const router = useRouter();
   const [job, setJob] = useState(initialJob);
   const [messages, setMessages] = useState<StudioMessage[]>([]);
@@ -192,8 +222,10 @@ export function StudioChat({ initialJob }: { initialJob: StudioJob }) {
   const [showSteps, setShowSteps] = useState(false);
   const [pending, start] = useTransition();
   const [tick, setTick] = useState(0);
-  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastStatus = useRef(initialJob.status);
   const final = job.status === "done" || job.status === "error" || job.status === "stopped";
+  const copy = COPY[mode];
 
   useEffect(() => {
     let alive = true;
@@ -205,15 +237,22 @@ export function StudioChat({ initialJob }: { initialJob: StudioJob }) {
       if (r.messages) setMessages(r.messages);
       if (r.video_url) setVideoUrl(r.video_url);
       setErr(r.error ?? null);
-      const done = r.job && ["done", "error", "stopped"].includes(r.job.status);
-      if (!done) timer = window.setTimeout(load, r.job?.status === "waiting" ? 12000 : 5000);
-      else router.refresh();
+      const status: StudioJob["status"] | undefined = r.job?.status;
+      // Claude's turn is over when it's waiting or finished: stop polling until the next message,
+      // and refresh the page around the chat (new clips, catalog entries).
+      const idle = status === "waiting" || status === "done" || status === "error" || status === "stopped";
+      if (status && status !== lastStatus.current && idle) router.refresh();
+      if (status) lastStatus.current = status;
+      if (!idle) timer = window.setTimeout(load, 5000);
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
   }, [initialJob.id, router, tick]);
 
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length, videoUrl]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, videoUrl, showSteps]);
 
   async function send(text: string, files: File[]) {
     setErr(null);
@@ -247,12 +286,12 @@ export function StudioChat({ initialJob }: { initialJob: StudioJob }) {
           <span className="muted small">{modelLabel} · {effortLabel} · {money(job.cost_cents)} of {money(job.budget_cents)}</span>
         </div>
         <div className="actions" style={{ alignItems: "center" }}>
-          <span className={`badge ${job.status === "done" ? "green" : job.status === "error" ? "red" : job.status === "waiting" ? "amber" : "violet"}`}>{STATUS_LABEL[job.status]}</span>
-          {!final && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { if (confirm("Stop this video?")) start(async () => { await stopStudioJob(job.id); setJob((j) => ({ ...j, status: "stopped" })); }); }}>Stop</button>}
+          <span className={`badge ${job.status === "done" ? "green" : job.status === "error" ? "red" : job.status === "waiting" ? "amber" : "violet"}`}>{mode === "portal" && job.status === "waiting" ? "Ready" : STATUS_LABEL[job.status]}</span>
+          {!final && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { if (confirm(mode === "portal" ? "Stop this chat?" : "Stop this video?")) start(async () => { await stopStudioJob(job.id); setJob((j) => ({ ...j, status: "stopped" })); }); }}>Stop</button>}
         </div>
       </header>
 
-      <div className="chat-scroll" aria-live="polite">
+      <div className="chat-scroll" aria-live="polite" ref={scroller}>
         {visible.map((m) => (
           <div key={m.id} className={`bubble ${m.role}`}>
             {m.role === "step" ? <code>{m.text}</code> : <p>{m.text}</p>}
@@ -280,17 +319,20 @@ export function StudioChat({ initialJob }: { initialJob: StudioJob }) {
         )}
         {job.error && <p className="form-msg error">{job.error}</p>}
         {err && <p className="form-msg error">{err}</p>}
-        <div ref={bottom} />
       </div>
 
       {job.status !== "stopped" && job.status !== "error" ? (
         <Composer
           onSend={send}
           busy={busy}
-          placeholder={job.status === "done" ? "Ask for changes. The new cut replaces this video in the catalog…" : "Answer Claude or add notes… (＋ to add files)"}
+          placeholder={
+            mode === "portal" ? "Ask Claude, or ＋ attach another video to cut…"
+              : job.status === "done" ? "Ask for changes. The new cut replaces this video in the catalog…"
+                : "Answer Claude or add notes… (＋ to add files)"
+          }
         />
       ) : (
-        <p className="studio-note">This chat has ended. <Link href="/studio">Start a new video</Link>.</p>
+        <p className="studio-note">This chat has ended. <Link href={copy.home}>Start a new one</Link>.</p>
       )}
     </div>
   );

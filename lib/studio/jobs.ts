@@ -4,6 +4,7 @@ import { LANES } from "@/lib/lanes";
 import { r2DownloadUrl, r2Exists, r2UploadUrl } from "@/lib/storage";
 import type { Category, CreationKit } from "@/lib/types";
 import { anthropic, syncStudio } from "./agent";
+import { isPortalJob, PORTAL_FIRST_LINE } from "./portal";
 
 // One Studio job = one Managed Agents session. Inputs are passed as R2 download links, the
 // sandbox uploads the finished MP4 back to R2, and we file it in the catalog when it's there.
@@ -143,7 +144,7 @@ export async function refreshJob(supabase: SupabaseClient, job: StudioJob): Prom
     if (ev.type === "user.message") {
       lastIdle = null; // a newer message means Claude has work to do, even if the session hasn't flipped to running yet
       const t = textOf(ev.content);
-      if (i === 0 && t.startsWith("Job: make the video")) {
+      if (i === 0 && (t.startsWith("Job: make the video") || t.startsWith(PORTAL_FIRST_LINE))) {
         messages.push({ id: ev.id, role: "you", text: job.instructions || `Make "${job.title}".`, files: job.inputs.map((f) => f.name), at: ev.processed_at });
       } else {
         const [withLinks] = t.split("\n\nThis is a revision of the finished video.");
@@ -158,6 +159,10 @@ export async function refreshJob(supabase: SupabaseClient, job: StudioJob): Prom
       if (t) messages.push({ id: ev.id, role: "claude", text: t.replace(/RESULT:\s*\{.*\}\s*$/m, "").trim() || "Done.", at: ev.processed_at });
     } else if (ev.type === "agent.tool_use") {
       messages.push({ id: ev.id, role: "step", text: stepLabel(ev.name ?? "tool", ev.input ?? {}), at: ev.processed_at });
+    } else if (ev.type === "agent.mcp_tool_use") {
+      const input = ev.input ?? {};
+      const hint = [input.name, input.emotion, input.search].filter((v) => typeof v === "string" && v).join(", ");
+      messages.push({ id: ev.id, role: "step", text: `${ev.name ?? "tool"}${hint ? `: ${hint}` : ""}`, at: ev.processed_at });
     } else if (ev.type === "session.error") {
       messages.push({ id: ev.id, role: "error", text: ev.error?.message || ev.error?.type || "Something went wrong in the sandbox.", at: ev.processed_at });
     } else if (ev.type === "session.status_idle") {
@@ -173,7 +178,12 @@ export async function refreshJob(supabase: SupabaseClient, job: StudioJob): Prom
 
   if (job.status !== "done" && job.status !== "stopped") {
     if (session.status === "running" || session.status === "rescheduling") next.status = "running";
-    else if (idle || session.status === "terminated") {
+    else if (isPortalJob(job) && (idle || session.status === "terminated")) {
+      // Portal chats never "finish": an idle session just means it's the user's turn.
+      next.status = session.status === "terminated" ? "error" : "waiting";
+      if (session.status === "terminated") next.error = "This chat's session ended. Start a new one.";
+      else if (idle?.reason === "budget_reached") next.error = "Stopped at the spending cap. Start a new chat with a higher cap.";
+    } else if (idle || session.status === "terminated") {
       if (await r2Exists("videos", job.output_path)) {
         next = { ...next, ...(await finishJob(supabase, job, resultLine)) };
       } else if (session.status === "terminated") {

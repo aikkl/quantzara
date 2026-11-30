@@ -1,5 +1,6 @@
 /* Studio: a chat layout that fills the screen under the header */
 .studio-app { display: grid; grid-template-columns: 260px 1fr; height: calc(100vh - 64px); min-height: 520px; }
+.studio-app.embedded { height: min(74vh, 700px); min-height: 480px; margin-top: 20px; border: 1px solid var(--line-3); border-radius: 18px; overflow: hidden; background: rgba(8, 7, 11, .55); }
 
 .chat-list { display: flex; flex-direction: column; gap: 4px; padding: 14px 10px; border-right: 1px solid var(--line-3); background: rgba(8, 7, 11, .7); overflow-y: auto; }
 .new-chat { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-4); font-weight: 600; font-size: .9rem; margin-bottom: 8px; }
@@ -66,4 +67,6 @@ select.pill { cursor: pointer; max-width: 210px; }
   .chat-item { flex-shrink: 0; max-width: 200px; }
   .new-chat { flex-shrink: 0; white-space: nowrap; margin-bottom: 0; }
   .chat-pane { min-height: calc(100vh - 140px); }
+  .studio-app.embedded { height: auto; }
+  .studio-app.embedded .chat-pane { min-height: 560px; max-height: 80vh; }
 }
