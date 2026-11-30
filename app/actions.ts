@@ -9,6 +9,7 @@ import { anthropic, studioConfigured, syncStudio } from "@/lib/studio/agent";
 import { isStudioEffort, isStudioModel } from "@/lib/studio/config";
 import { FILES_MARKER, type StudioInput, type StudioJob, startJob } from "@/lib/studio/jobs";
 import { PORTAL_PREFIX, startPortalJob } from "@/lib/studio/portal";
+import { buildClaudePrompt, type ChatRequest } from "@/lib/claude-chat";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
@@ -469,4 +470,16 @@ export async function stopStudioJob(jobId: string): Promise<ActionResult> {
   await supabase.from("studio_jobs").update({ status: "stopped", updated_at: new Date().toISOString() }).eq("id", jobId);
   revalidatePath("/studio");
   return { ok: true, message: "Stopped." };
+}
+
+// ---------- Claude chats (your Claude plan) ----------
+
+/** Builds the claude.ai prompt for a Studio or Portal chat, with download links for files uploaded under chat/<id>/. */
+export async function prepareClaudeChat(id: string, req: ChatRequest): Promise<ActionResult & { prompt?: string }> {
+  const { supabase } = await requireAdmin();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, message: "Bad chat id." };
+  const files = req.files.filter((f) => f.path.startsWith(`chat/${id}/`));
+  if (!req.text.trim() && !files.length) return { ok: false, message: "Write a message or attach a file." };
+  if (req.mode === "video" && req.category && !CATEGORIES.includes(req.category)) return { ok: false, message: "Pick a style." };
+  return { ok: true, message: "Ready.", prompt: await buildClaudePrompt(supabase, { ...req, files }) };
 }

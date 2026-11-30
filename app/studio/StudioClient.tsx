@@ -1,34 +1,56 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { createPortalChat, createStudioJob, sendStudioMessage, setupStudio, stopStudioJob } from "@/app/actions";
+import { useRef, useState } from "react";
+import { prepareClaudeChat } from "@/app/actions";
+import CopyButton from "@/components/CopyButton";
 import { LANES } from "@/lib/lanes";
 import { safeName } from "@/lib/media-client";
-import { STUDIO_EFFORTS, STUDIO_MODELS } from "@/lib/studio/config";
-import type { StudioInput, StudioJob, StudioMessage } from "@/lib/studio/jobs";
 import type { Category } from "@/lib/types";
 import { uploadMedia } from "@/lib/upload-client";
 
-type Kit = { id: string; title: string; category: string };
+// Website chats that run on your Claude plan: files go to R2, then a claude.ai chat opens with
+// the request and download links filled in. Claude saves results back through the QuantZara connector.
 
-const money = (cents: number | null) => (cents == null ? "$0.00" : `$${(cents / 100).toFixed(2)}`);
-const kindOf = (f: File): StudioInput["kind"] =>
+type Kit = { id: string; title: string; category: string };
+type ChatFile = { name: string; path: string; kind: string };
+export type ChatMode = "video" | "portal";
+
+const kindOf = (f: File) =>
   f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : f.type.startsWith("image/") ? "image"
     : /\.(txt|md|srt|docx?)$/i.test(f.name) ? "script" : "other";
 
-const SUGGESTIONS = [
-  "Make a 10-minute biography of a famous trader in the Steven Dux style. Narration and footage attached.",
-  "Turn this narration into a 30-second vertical short with captions and bold title cards.",
-  "Make a 45-second TradeZara ad from these clips, with music under the voice.",
-];
+const COPY: Record<ChatMode, { heading: string; blurb: string; placeholder: string; done: string; suggestions: string[] }> = {
+  video: {
+    heading: "What video should we make?",
+    blurb: "Attach footage, narration, music or a script with ＋ and describe the video. Claude opens with everything filled in, makes it, and puts it in your catalog.",
+    placeholder: "Describe the video you want…",
+    done: "It lands in your catalog when Claude finishes.",
+    suggestions: [
+      "Make a 10-minute biography of a famous trader in the Steven Dux style. Narration and footage attached.",
+      "Turn this narration into a 30-second vertical short with captions and bold title cards.",
+      "Make a 45-second TradeZara ad from these clips, with music under the voice.",
+    ],
+  },
+  portal: {
+    heading: "Ask Claude about your clip library",
+    blurb: "Attach a video with ＋ and Claude cuts it into clips, sorts them by character and emotion, and files them here. Or ask what's in the library.",
+    placeholder: "Attach a video to cut, or ask about the clips…",
+    done: "New clips show up on this page when Claude finishes.",
+    suggestions: [
+      "Cut this video into clips and file each one by character and emotion.",
+      "Which characters do we have, and which emotions are missing clips?",
+      "Find 5 clips of someone stressed or crying for a hard-times scene.",
+    ],
+  },
+};
 
-async function uploadAll(jobId: string, files: File[], onProgress: (t: string) => void): Promise<StudioInput[]> {
-  const out: StudioInput[] = [];
+const MAX_PREFILL = 12000; // longer links get cut off, so fall back to copy and paste
+
+async function uploadAll(chatId: string, files: File[], onProgress: (t: string) => void): Promise<ChatFile[]> {
+  const out: ChatFile[] = [];
   for (const [i, file] of files.entries()) {
     onProgress(`Uploading ${i + 1}/${files.length}…`);
-    const path = `studio/${jobId}/inputs/${Date.now().toString(36)}-${safeName(file.name)}`;
+    const path = `chat/${chatId}/${Date.now().toString(36)}-${safeName(file.name)}`;
     const err = await uploadMedia("videos", path, file, file.type || "application/octet-stream");
     if (err) throw new Error(`${file.name}: ${err}`);
     out.push({ name: safeName(file.name), path, kind: kindOf(file) });
@@ -36,14 +58,13 @@ async function uploadAll(jobId: string, files: File[], onProgress: (t: string) =
   return out;
 }
 
-/** Message box with attachments, used for the first message and every follow-up. */
+/** Message box with attachments. */
 function Composer({ onSend, busy, placeholder, initialText, children }: {
   onSend: (text: string, files: File[]) => Promise<boolean>; busy: string | null; placeholder: string; initialText?: string; children?: React.ReactNode;
 }) {
   const [text, setText] = useState(initialText ?? "");
   const [files, setFiles] = useState<File[]>([]);
   const input = useRef<HTMLInputElement>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
 
   async function send() {
     if (busy || (!text.trim() && !files.length)) return;
@@ -67,7 +88,6 @@ function Composer({ onSend, busy, placeholder, initialText, children }: {
         </div>
       )}
       <textarea
-        ref={area}
         rows={2}
         value={text}
         placeholder={placeholder}
@@ -79,7 +99,7 @@ function Composer({ onSend, busy, placeholder, initialText, children }: {
         <button type="button" className="icon-btn" aria-label="Attach files" title="Attach footage, narration, music, photos" onClick={() => input.current?.click()}>＋</button>
         <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.target.files) setFiles((f) => [...f, ...e.target.files!]); e.target.value = ""; }} />
         <div className="composer-opts">{children}</div>
-        <button type="button" className="send-btn" disabled={!!busy || (!text.trim() && !files.length)} onClick={send} aria-label="Send">
+        <button type="button" className="send-btn" disabled={!!busy || (!text.trim() && !files.length)} onClick={send} aria-label="Send to Claude">
           {busy ? <span className="small">{busy}</span> : "↑"}
         </button>
       </div>
@@ -87,77 +107,41 @@ function Composer({ onSend, busy, placeholder, initialText, children }: {
   );
 }
 
-export function SetupButton({ keySet }: { keySet: boolean }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
-  if (!keySet) return <p className="studio-note">Add ANTHROPIC_API_KEY in Vercel to turn the Studio on.</p>;
-  return (
-    <p className="studio-note">
-      <button className="btn btn-cta btn-sm" disabled={pending} onClick={() => start(async () => { const r = await setupStudio(); setMsg(r.message); if (r.ok) router.refresh(); })}>
-        {pending ? "Setting up…" : "Set up Claude studio"}
-      </button>{" "}
-      {msg}
-    </p>
-  );
-}
+type Sent = { id: string; text: string; files: string[]; prompt: string; url: string; prefilled: boolean };
 
-export type ChatMode = "video" | "portal";
-
-const PORTAL_SUGGESTIONS = [
-  "Cut this video into clips and file each one by character and emotion.",
-  "Which characters do we have, and which emotions are missing clips?",
-  "Find 5 clips of someone stressed or crying for a hard-times scene.",
-];
-
-const COPY: Record<ChatMode, { heading: string; blurb: string; placeholder: string; home: string }> = {
-  video: {
-    heading: "What video should we make?",
-    blurb: "Attach footage, narration, music or a script with ＋, describe the video, and Claude makes it and puts it in your catalog.",
-    placeholder: "Describe the video you want…",
-    home: "/studio",
-  },
-  portal: {
-    heading: "Ask Claude about your clip library",
-    blurb: "Attach a video with ＋ and Claude cuts it into clips, sorts them by character and emotion, and files them here. Or ask what's in the library.",
-    placeholder: "Attach a video to cut, or ask about the clips…",
-    home: "/portal",
-  },
-};
-
-/** Empty chat: pick options, type what you want, attach files, send. */
-export function NewChat({ kits = [], disabled, mode = "video" }: { kits?: Kit[]; disabled: boolean; mode?: ChatMode }) {
-  const router = useRouter();
-  const [id] = useState(() => crypto.randomUUID());
+export function ClaudeChat({ mode, kits = [] }: { mode: ChatMode; kits?: Kit[] }) {
+  const copy = COPY[mode];
+  const [id, setId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("traders");
   const [kit, setKit] = useState<string>(kits.find((k) => k.category === "traders")?.id ?? "");
-  const [model, setModel] = useState<string>("claude-opus-5-5");
-  const [effort, setEffort] = useState<string>(mode === "portal" ? "high" : "xhigh");
-  const [budget, setBudget] = useState(mode === "portal" ? 10 : 20);
-  const [publish, setPublish] = useState(true);
   const [draft, setDraft] = useState<string | null>(null);
-  const copy = COPY[mode];
+  const [sent, setSent] = useState<Sent[]>([]);
 
   async function send(text: string, files: File[]) {
-    if (disabled) { setErr("This needs an Anthropic API key first."); return false; }
     setErr(null);
+    // Open the tab now, while the click still counts, so the browser doesn't block it.
+    const tab = window.open("", "_blank");
     try {
-      const inputs = await uploadAll(id, files, setBusy);
-      setBusy("Starting…");
-      const firstLine = text.trim().split("\n")[0] || files[0]?.name || "New video";
-      const r = mode === "portal"
-        ? await createPortalChat({ id, model, effort, instructions: text.trim(), inputs, budget_dollars: budget })
-        : await createStudioJob({
-          id, title: firstLine.slice(0, 80), category, kit_id: kit || null, model, effort,
-          instructions: text.trim(), inputs, budget_dollars: budget, publish,
-        });
+      tab?.document.write("<title>Opening Claude…</title><p style='font:16px system-ui;padding:24px'>Uploading your files, then opening Claude…</p>");
+    } catch { /* fine */ }
+    try {
+      const uploaded = await uploadAll(id, files, setBusy);
+      setBusy("Opening Claude…");
+      const r = await prepareClaudeChat(id, { mode, text, files: uploaded, category, kit_id: mode === "video" ? kit || null : null });
       setBusy(null);
-      if (r.id) router.push(mode === "portal" ? `/portal?chat=${r.id}` : `/studio?job=${r.id}`, { scroll: false });
-      if (!r.ok) { setErr(r.message); return false; }
+      if (!r.ok || !r.prompt) { tab?.close(); setErr(r.message); return false; }
+      const q = encodeURIComponent(r.prompt);
+      const prefilled = q.length <= MAX_PREFILL;
+      const url = prefilled ? `https://claude.ai/new?q=${q}` : "https://claude.ai/new";
+      if (tab) tab.location.href = url;
+      setSent((s) => [...s, { id, text: text.trim(), files: uploaded.map((f) => f.name), prompt: r.prompt!, url, prefilled }]);
+      setId(crypto.randomUUID());
+      setDraft(null);
       return true;
     } catch (e) {
+      tab?.close();
       setBusy(null);
       setErr((e as Error).message);
       return false;
@@ -166,16 +150,42 @@ export function NewChat({ kits = [], disabled, mode = "video" }: { kits?: Kit[];
 
   return (
     <div className="chat-pane">
-      <div className="chat-scroll chat-empty">
-        <h1>{copy.heading}</h1>
-        <p className="muted">{copy.blurb}</p>
-        <div className="suggestions">
-          {(mode === "portal" ? PORTAL_SUGGESTIONS : SUGGESTIONS).map((s) => <button key={s} type="button" className="suggestion" onClick={() => setDraft(s)}>{s}</button>)}
-        </div>
-        {draft && <p className="small muted">Copied into the message box below. Edit it, attach your files, and send.</p>}
+      <div className={`chat-scroll ${sent.length ? "" : "chat-empty"}`} aria-live="polite">
+        {!sent.length ? (
+          <>
+            <span className="plan-pill">Runs on your Claude plan · no API cost</span>
+            <h1>{copy.heading}</h1>
+            <p className="muted">{copy.blurb}</p>
+            <div className="suggestions">
+              {copy.suggestions.map((s) => <button key={s} type="button" className="suggestion" onClick={() => setDraft(s)}>{s}</button>)}
+            </div>
+            {draft && <p className="small muted">Copied into the message box below. Edit it, attach your files, and send.</p>}
+          </>
+        ) : (
+          sent.map((m) => (
+            <div key={m.id} className="sent-pair">
+              <div className="bubble you">
+                {m.text && <p>{m.text}</p>}
+                {m.files.length > 0 && <div className="bubble-files">{m.files.map((f) => <span key={f} className="file-chip">{f}</span>)}</div>}
+              </div>
+              <div className="bubble claude">
+                <p>
+                  {m.prefilled
+                    ? "Opened in Claude with your request and files filled in. Press Enter there to start. "
+                    : "Your request is too long to fill in automatically. Copy it and paste it into the Claude chat that opened. "}
+                  {copy.done}
+                </p>
+                <div className="actions" style={{ marginTop: 8 }}>
+                  <a className="btn btn-cta btn-sm" href={m.url} target="_blank" rel="noopener noreferrer">Open in Claude ↗</a>
+                  <CopyButton text={m.prompt} label="Copy request" />
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+        {err && <p className="form-msg error">{err}</p>}
       </div>
-      {err && <p className="form-msg error chat-err" role="status">{err}</p>}
-      <ComposerWithDraft draft={draft} onSend={send} busy={busy} placeholder={copy.placeholder}>
+      <Composer key={draft ?? ""} initialText={draft ?? ""} onSend={send} busy={busy} placeholder={copy.placeholder}>
         {mode === "video" && (
           <>
             <select className="pill" value={category} aria-label="Style" onChange={(e) => {
@@ -189,151 +199,7 @@ export function NewChat({ kits = [], disabled, mode = "video" }: { kits?: Kit[];
             </select>
           </>
         )}
-        <select className="pill" value={model} aria-label="Model" onChange={(e) => setModel(e.target.value)}>
-          {STUDIO_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
-        <select className="pill" value={effort} aria-label="Effort" onChange={(e) => setEffort(e.target.value)}>
-          {STUDIO_EFFORTS.map((x) => <option key={x.id} value={x.id}>{x.label} effort</option>)}
-        </select>
-        <label className="pill">Cap $<input type="number" min={1} max={200} value={budget} onChange={(e) => setBudget(Number(e.target.value) || 20)} aria-label="Spending cap in dollars" /></label>
-        {mode === "video" && <label className="pill"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> To catalog</label>}
-      </ComposerWithDraft>
-    </div>
-  );
-}
-
-// Lets a suggestion fill the composer without making Composer itself controlled from outside.
-function ComposerWithDraft({ draft, ...props }: { draft: string | null } & Omit<Parameters<typeof Composer>[0], "initialText">) {
-  return <Composer key={draft ?? ""} {...props} initialText={draft ?? ""} />;
-}
-
-const STATUS_LABEL: Record<StudioJob["status"], string> = {
-  starting: "Starting", running: "Working", waiting: "Waiting for you", finishing: "Saving",
-  done: "Done", error: "Error", stopped: "Stopped",
-};
-
-export function StudioChat({ initialJob, mode = "video" }: { initialJob: StudioJob; mode?: ChatMode }) {
-  const router = useRouter();
-  const [job, setJob] = useState(initialJob);
-  const [messages, setMessages] = useState<StudioMessage[]>([]);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [showSteps, setShowSteps] = useState(false);
-  const [pending, start] = useTransition();
-  const [tick, setTick] = useState(0);
-  const scroller = useRef<HTMLDivElement>(null);
-  const lastStatus = useRef(initialJob.status);
-  const final = job.status === "done" || job.status === "error" || job.status === "stopped";
-  const copy = COPY[mode];
-
-  useEffect(() => {
-    let alive = true;
-    let timer: number;
-    const load = async () => {
-      const r = await fetch(`/api/studio/${initialJob.id}`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
-      if (!alive || !r) return;
-      if (r.job) setJob(r.job);
-      if (r.messages) setMessages(r.messages);
-      if (r.video_url) setVideoUrl(r.video_url);
-      setErr(r.error ?? null);
-      const status: StudioJob["status"] | undefined = r.job?.status;
-      // Claude's turn is over when it's waiting or finished: stop polling until the next message,
-      // and refresh the page around the chat (new clips, catalog entries).
-      const idle = status === "waiting" || status === "done" || status === "error" || status === "stopped";
-      if (status && status !== lastStatus.current && idle) router.refresh();
-      if (status) lastStatus.current = status;
-      if (!idle) timer = window.setTimeout(load, 5000);
-    };
-    load();
-    return () => { alive = false; clearTimeout(timer); };
-  }, [initialJob.id, router, tick]);
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, videoUrl, showSteps]);
-
-  async function send(text: string, files: File[]) {
-    setErr(null);
-    try {
-      const inputs = await uploadAll(job.id, files, setBusy);
-      setBusy("Sending…");
-      const r = await sendStudioMessage(job.id, text, inputs);
-      setBusy(null);
-      if (!r.ok) { setErr(r.message); return false; }
-      setJob((j) => ({ ...j, status: "running" }));
-      setTick((t) => t + 1);
-      return true;
-    } catch (e) {
-      setBusy(null);
-      setErr((e as Error).message);
-      return false;
-    }
-  }
-
-  const steps = messages.filter((m) => m.role === "step");
-  const visible = messages.filter((m) => m.role !== "step" || showSteps);
-  const working = !final && job.status !== "waiting";
-  const modelLabel = STUDIO_MODELS.find((m) => m.id === job.model)?.label ?? job.model;
-  const effortLabel = STUDIO_EFFORTS.find((e) => e.id === job.effort)?.label ?? job.effort;
-
-  return (
-    <div className="chat-pane">
-      <header className="chat-head">
-        <div style={{ minWidth: 0 }}>
-          <h2>{job.title}</h2>
-          <span className="muted small">{modelLabel} · {effortLabel} · {money(job.cost_cents)} of {money(job.budget_cents)}</span>
-        </div>
-        <div className="actions" style={{ alignItems: "center" }}>
-          <span className={`badge ${job.status === "done" ? "green" : job.status === "error" ? "red" : job.status === "waiting" ? "amber" : "violet"}`}>{mode === "portal" && job.status === "waiting" ? "Ready" : STATUS_LABEL[job.status]}</span>
-          {!final && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { if (confirm(mode === "portal" ? "Stop this chat?" : "Stop this video?")) start(async () => { await stopStudioJob(job.id); setJob((j) => ({ ...j, status: "stopped" })); }); }}>Stop</button>}
-        </div>
-      </header>
-
-      <div className="chat-scroll" aria-live="polite" ref={scroller}>
-        {visible.map((m) => (
-          <div key={m.id} className={`bubble ${m.role}`}>
-            {m.role === "step" ? <code>{m.text}</code> : <p>{m.text}</p>}
-            {m.files && m.files.length > 0 && (
-              <div className="bubble-files">{m.files.map((f) => <span key={f} className="file-chip">{f}</span>)}</div>
-            )}
-          </div>
-        ))}
-        {steps.length > 0 && (
-          <button type="button" className="steps-toggle" onClick={() => setShowSteps((s) => !s)}>
-            {showSteps ? "Hide" : "Show"} {steps.length} step{steps.length === 1 ? "" : "s"} Claude ran
-          </button>
-        )}
-        {working && (
-          <div className="bubble claude typing" aria-label="Claude is working"><span /><span /><span /></div>
-        )}
-        {job.status === "done" && (
-          <div className="bubble claude video-card">
-            {videoUrl && <video src={videoUrl} controls playsInline preload="metadata" />}
-            <div className="actions" style={{ alignItems: "center" }}>
-              <strong className="small">✓ Saved{job.publish ? " to the catalog" : " (hidden from distributors)"}</strong>
-              {job.video_id && <Link className="btn btn-cta btn-sm" href={`/catalog/${job.video_id}`}>Open in catalog</Link>}
-            </div>
-          </div>
-        )}
-        {job.error && <p className="form-msg error">{job.error}</p>}
-        {err && <p className="form-msg error">{err}</p>}
-      </div>
-
-      {job.status !== "stopped" && job.status !== "error" ? (
-        <Composer
-          onSend={send}
-          busy={busy}
-          placeholder={
-            mode === "portal" ? "Ask Claude, or ＋ attach another video to cut…"
-              : job.status === "done" ? "Ask for changes. The new cut replaces this video in the catalog…"
-                : "Answer Claude or add notes… (＋ to add files)"
-          }
-        />
-      ) : (
-        <p className="studio-note">This chat has ended. <Link href={copy.home}>Start a new one</Link>.</p>
-      )}
+      </Composer>
     </div>
   );
 }

@@ -1,5 +1,8 @@
 /* Studio: a chat layout that fills the screen under the header */
 .studio-app { display: grid; grid-template-columns: 260px 1fr; height: calc(100vh - 64px); min-height: 520px; }
+.studio-app.solo { grid-template-columns: 1fr; }
+.plan-pill { display: inline-block; margin-bottom: 14px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--accent-line); color: var(--text-2); font-size: .76rem; }
+.sent-pair { display: flex; flex-direction: column; gap: 10px; }
 .studio-app.embedded { height: min(74vh, 700px); min-height: 480px; margin-top: 20px; border: 1px solid var(--line-3); border-radius: 18px; overflow: hidden; background: rgba(8, 7, 11, .55); }
 
 .chat-list { display: flex; flex-direction: column; gap: 4px; padding: 14px 10px; border-right: 1px solid var(--line-3); background: rgba(8, 7, 11, .7); overflow-y: auto; }
