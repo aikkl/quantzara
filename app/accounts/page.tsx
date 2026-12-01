@@ -81,6 +81,12 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                 <li>Tap Log in with Instagram and approve.</li>
               </ol>
             )}
+            {igDirect.length > 0 && (
+              <p className="muted small" style={{ margin: 0 }}>
+                Instagram asks you to log in: use the account you want to add. Until Meta approves QuantZara, that account must accept the tester
+                invite first (Instagram → Settings → Apps and websites → Tester invites).
+              </p>
+            )}
             {ready.instagram ? (
               <a className={`btn ${igDirect.length ? "btn-ghost" : "btn-cta"} link-btn`} href="/api/connect/instagram">{igDirect.length ? "Add another Instagram account" : "Log in with Instagram"}</a>
             ) : (

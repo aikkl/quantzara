@@ -25,6 +25,10 @@ export function igAuthUrl(state: string) {
   u.searchParams.set("scope", IG_SCOPES.join(","));
   u.searchParams.set("state", state);
   u.searchParams.set("enable_fb_login", "0");
+  // Always show Instagram's login screen, so you can link a different account than the one you're logged into.
+  // (Without it Instagram reuses the current session, and its own "Switch account" link breaks the flow.)
+  u.searchParams.set("force_reauth", "true");
+  u.searchParams.set("force_authentication", "1");
   return u.toString();
 }
 
