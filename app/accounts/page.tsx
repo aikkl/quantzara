@@ -77,7 +77,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                   <li>Add each account in <a href="https://business.facebook.com/latest/settings/instagram_account_v2" target="_blank" rel="noopener noreferrer">Meta Business Suite</a>, which connects it to a Facebook Page.</li>
                   <li>Tap <strong>Connect with Facebook</strong>. Every account shows up. Made a new account? Add it in Business Suite and tap it again.</li>
                 </ol>
-                <a className="btn btn-cta link-btn" href="/api/connect/facebook">{ig.length ? "Connect with Facebook again (adds new accounts)" : "Connect with Facebook"}</a>
+                <a className="btn btn-cta link-btn" href="/api/connect/facebook">{ig.length ? "Add accounts with Facebook" : "Connect with Facebook"}</a>
                 {ready.instagram && (
                   <a className="muted small" href="/api/connect/instagram">Or link a single account with Instagram (needs a tester invite)</a>
                 )}
