@@ -66,22 +66,22 @@ export default async function MusicPage() {
                 </div>
                 <span className="muted small">{items.length} track{items.length === 1 ? "" : "s"}</span>
               </div>
-              <ul className="track-list">
+              <ul className="song-list">
                 {items.map((t) => (
-                  <li className="track" key={t.id}>
-                    <div className="track-meta">
+                  <li className="song" key={t.id}>
+                    <div className="song-meta">
                       <h3>{t.title}</h3>
                       <span className="muted small">
                         {[t.artist, t.genre, runtime(t.duration_seconds)].filter(Boolean).join(" · ")}
                       </span>
-                      <span className="small track-license">
+                      <span className="small song-license">
                         {t.source_url ? <a href={t.source_url} target="_blank" rel="noreferrer">{t.source}</a> : t.source}
                         {t.license && <> · {t.license_url ? <a href={t.license_url} target="_blank" rel="noreferrer">{t.license}</a> : t.license}</>}
                         {t.credit ? <> · <span className="badge amber">Credit needed</span></> : <> · <span className="badge green">No credit needed</span></>}
                       </span>
                     </div>
-                    <audio className="track-player" controls preload="none" src={url[t.id].play} />
-                    <div className="track-actions">
+                    <audio className="song-player" controls preload="none" src={url[t.id].play} />
+                    <div className="song-actions">
                       <a className="btn btn-ghost btn-sm" href={url[t.id].save}>Download</a>
                       {t.credit && <CopyCredit text={t.credit} />}
                       <DeleteTrackButton id={t.id} title={t.title} />
