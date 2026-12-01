@@ -3,7 +3,7 @@
 .mood-jump a { text-decoration: none; }
 .track-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .track {
-  display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1fr) auto; align-items: center; gap: 14px;
+  display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1fr) 250px; align-items: center; gap: 14px;
   padding: 10px 14px; border-radius: var(--radius); background: var(--card-surface); border: 1px solid var(--line-3);
 }
 .track-meta { display: grid; gap: 2px; min-width: 0; }
@@ -11,8 +11,8 @@
 .track-license { color: var(--text-3); }
 .track-license .badge { font-size: .7rem; padding: 1px 6px; }
 .track-player { width: 100%; height: 36px; }
-.track-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; min-width: 200px; }
+.track-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; }
 @media (max-width: 760px) {
   .track { grid-template-columns: 1fr; gap: 8px; }
-  .track-actions { flex-wrap: wrap; justify-content: flex-start; min-width: 0; }
+  .track-actions { flex-wrap: wrap; justify-content: flex-start; }
 }
