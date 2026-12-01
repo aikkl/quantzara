@@ -4,6 +4,7 @@ import { defaultHashtags } from "@/lib/hashtags";
 import { LANES, thumbnailUrl } from "@/lib/lanes";
 import { SITE_URL } from "@/lib/social/config";
 import { EMOTIONS } from "@/lib/emotions";
+import { MOODS } from "@/lib/music";
 import { r2DownloadUrl, r2Exists, r2UploadUrl, uploadUrl, usesR2 } from "@/lib/storage";
 import type { Category } from "@/lib/types";
 
@@ -21,7 +22,8 @@ Never reuse a title from recent_titles_in_style. Make each video new, not a copy
 
 Zara Creation: list_creation_kits gives step-by-step recipes for past videos, with download links for each kit's zip, finished video and a 15-second voice sample. Follow a kit's process to make a new video in the same style.
 Portal Creation: a library of short clips filed by character and emotion. Use list_characters and find_clips to pull b-roll that matches each line (e.g. a crying clip for a loss, celebrating for a win).
-To add to the library from a video: cut it into one clip per scene, decide the character and emotion of each, add_character for new people (with a face screenshot as avatar), then start_clip_upload and finish_clip_upload for each clip.`;
+To add to the library from a video: cut it into one clip per scene, decide the character and emotion of each, add_character for new people (with a face screenshot as avatar), then start_clip_upload and finish_clip_upload for each clip.
+Background Music: free-license tracks filed by mood. Use find_music to pick a track that fits the video (e.g. dark for a crash, hype for a win). If the track has a credit line, add it to the caption.`;
 
 const STYLES = LANES.map((l) => l.id);
 const LINK_TTL = 6 * 3600;
@@ -167,6 +169,56 @@ const TOOLS = [
         voice_sample_path: { type: "string" },
         thumbnail_path: { type: "string" },
         duration_seconds: { type: "integer" },
+      },
+    },
+  },
+  {
+    name: "find_music",
+    title: "Find background music",
+    description: `Finds free-license background tracks by mood (or text in title/genre/artist), in random order, with download links valid 6 hours. Also returns how many tracks each mood has. Moods: ${MOODS.map((m) => `${m.id} (${m.use})`).join("; ")}. If a track has a credit line, put it in the video caption.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        mood: { type: "string", description: "e.g. hype, epic, sad, chill." },
+        search: { type: "string", description: "Text to match in title, genre or artist, e.g. piano, lo-fi." },
+        limit: { type: "integer", minimum: 1, maximum: 100 },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "start_music_upload",
+    title: "Start music upload",
+    description: "Opens an upload for one background track. Returns audio_path and an upload URL (valid 2 hours) with a curl command. Upload, then call finish_music_upload. Only add music with a license that allows use in videos.",
+    inputSchema: {
+      type: "object",
+      required: ["mood", "title"],
+      properties: {
+        mood: { type: "string", description: `Prefer: ${MOODS.map((m) => m.id).join(", ")}.` },
+        title: { type: "string" },
+        file_extension: { type: "string", enum: ["mp3", "wav", "m4a"] },
+      },
+    },
+  },
+  {
+    name: "finish_music_upload",
+    title: "Finish music upload",
+    description: "Files an uploaded track in Background Music under its mood, with its license and credit line.",
+    inputSchema: {
+      type: "object",
+      required: ["audio_path", "title", "mood", "license"],
+      properties: {
+        audio_path: { type: "string", description: "From start_music_upload." },
+        title: { type: "string" },
+        artist: { type: "string" },
+        mood: { type: "string" },
+        genre: { type: "string" },
+        duration_seconds: { type: "integer" },
+        source: { type: "string", description: "Where it came from, e.g. Mixkit." },
+        source_url: { type: "string" },
+        license: { type: "string", description: "e.g. Mixkit Stock Music Free License, CC BY 4.0." },
+        license_url: { type: "string" },
+        credit: { type: "string", description: "The attribution line the license asks for. Leave empty when none is needed." },
       },
     },
   },
@@ -368,6 +420,44 @@ async function callTool(token: string, name: string, args: Json): Promise<Json> 
         p_duration: args.duration_seconds ? Math.round(Number(args.duration_seconds)) : null,
       });
       return { kit_id: id, url: `${SITE_URL}/creation/${id}`, message: "Saved in Zara Creation." };
+    }
+    case "find_music": {
+      const [tracks, moods] = await Promise.all([
+        rpc<Json[]>("mcp_find_music", {
+          p_token: token, p_mood: args.mood ? String(args.mood).toLowerCase() : null, p_search: args.search || null, p_limit: Number(args.limit) || 20,
+        }),
+        rpc<Json>("mcp_music_moods", { p_token: token }),
+      ]);
+      return {
+        moods,
+        tracks: await Promise.all(tracks.map(async (t) => ({ ...t, download_url: await r2DownloadUrl("videos", String(t.audio_path), LINK_TTL) }))),
+      };
+    }
+    case "start_music_upload": {
+      const mood = String(args.mood ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+      if (!mood) throw new ToolError("mood is required.");
+      const ext = ["wav", "m4a"].includes(String(args.file_extension)) ? String(args.file_extension) : "mp3";
+      const type = ext === "wav" ? "audio/wav" : ext === "m4a" ? "audio/mp4" : "audio/mpeg";
+      const slug = String(args.title ?? "track").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "track";
+      const audioPath = `music/${mood}/${Date.now()}-${slug}.${ext}`;
+      const put = await r2UploadUrl("videos", audioPath, type);
+      return {
+        audio_path: audioPath, audio_upload_url: put,
+        upload_audio_command: `curl -sS -X PUT -H "Content-Type: ${type}" --data-binary @track.${ext} "${put}"`,
+        next_step: "Upload the file, then call finish_music_upload with this audio_path.",
+      };
+    }
+    case "finish_music_upload": {
+      const audioPath = String(args.audio_path ?? "");
+      if (!audioPath.startsWith("music/")) throw new ToolError("audio_path must come from start_music_upload.");
+      if (!(await r2Exists("videos", audioPath))) throw new ToolError("the track has not been uploaded yet (PUT it to audio_upload_url first)");
+      const id = await rpc<string>("mcp_add_music", {
+        p_token: token, p_title: String(args.title ?? ""), p_artist: String(args.artist ?? ""), p_mood: String(args.mood ?? ""),
+        p_genre: String(args.genre ?? ""), p_duration: args.duration_seconds ? Math.round(Number(args.duration_seconds)) : null,
+        p_audio_path: audioPath, p_source: String(args.source ?? ""), p_source_url: String(args.source_url ?? ""),
+        p_license: String(args.license ?? ""), p_license_url: String(args.license_url ?? ""), p_credit: String(args.credit ?? ""),
+      });
+      return { track_id: id, message: "Filed in Background Music." };
     }
     default:
       throw new ToolError(`Unknown tool: ${name}`);

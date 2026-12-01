@@ -112,3 +112,19 @@ export interface Clip {
   source: string;
   created_at: string;
 }
+
+export interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  mood: string;
+  genre: string;
+  duration_seconds: number | null;
+  audio_path: string;
+  source: string;
+  source_url: string;
+  license: string;
+  license_url: string;
+  credit: string;
+  created_at: string;
+}

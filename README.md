@@ -15,6 +15,7 @@ Built with Next.js 15 and Supabase (Auth, Postgres with row-level security, Stor
 | `/catalog/[id]` | approved | Preview, caption, claim, download, add post link |
 | `/my` | approved | Claimed videos, posts, views, review status |
 | `/admin` | admin | Post review, distributors, videos, upload |
+| `/music` | admin | Background Music: free-license tracks by mood, play, download, credit lines (run `0011_background_music.sql`) |
 | `/account` | signed in | Edit details, change password |
 
 ## One-time setup
