@@ -129,6 +129,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       <footer className="footer">
         QuantZara is the distributor portal of <a href="https://tradezara.com" target="_blank" rel="noopener">TradeZara</a>.
         Educational content only, not financial advice.
+        <span className="footer-links"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/data-deletion">Delete your data</a></span>
       </footer>
     </>
   );

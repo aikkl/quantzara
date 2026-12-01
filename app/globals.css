@@ -451,3 +451,13 @@ a.dash-style:hover { border-color: var(--accent-line); transform: translateY(-2p
   .mtop { flex-direction: column; }
 }
 
+
+/* Public legal pages (Privacy, Terms, Data deletion) */
+.legal { max-width: 760px; padding-top: 36px; padding-bottom: 56px; line-height: 1.65; }
+.legal h1 { font-size: clamp(1.8rem, 3.4vw, 2.4rem); margin: 4px 0 2px; }
+.legal h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+.legal p, .legal li { color: var(--text-2); }
+.legal ul, .legal ol { padding-left: 22px; display: grid; gap: 6px; }
+.legal a { color: var(--accent-soft); }
+.legal-links { margin-top: 36px; font-size: .88rem; }
+.footer-links { display: block; margin-top: 6px; }
