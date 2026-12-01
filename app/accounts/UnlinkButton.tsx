@@ -3,10 +3,15 @@
 import { useTransition } from "react";
 import { unlinkAccount } from "@/app/actions";
 
-export function UnlinkButton({ platform }: { platform: "instagram" | "x" }) {
+export function UnlinkButton({ accountId, label }: { accountId: string; label: string }) {
   const [pending, start] = useTransition();
   return (
-    <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => start(async () => { await unlinkAccount(platform); })}>
+    <button
+      className="btn btn-ghost btn-sm"
+      disabled={pending}
+      aria-label={`Unlink ${label}`}
+      onClick={() => { if (confirm(`Unlink ${label}?`)) start(async () => { await unlinkAccount(accountId); }); }}
+    >
       {pending ? "Unlinking…" : "Unlink"}
     </button>
   );

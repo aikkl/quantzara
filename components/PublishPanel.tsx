@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import PostedCheck from "./PostedCheck";
 
 type Platform = "instagram" | "x";
-type Job = { id: string; platform: Platform; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
+type Account = { id: string; platform: Platform; username: string };
+type Job = { id: string; platform: Platform; account_id: string | null; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
 
 const NAMES: Record<Platform, string> = { instagram: "Instagram Reels", x: "X" };
 const STATUS: Record<Job["status"], string> = {
@@ -14,12 +15,14 @@ const STATUS: Record<Job["status"], string> = {
 };
 
 export default function PublishPanel({ claimId, videoId, linked, defaultCaption, embedded = false }: {
-  claimId: string; videoId: string; linked: { platform: Platform; username: string }[]; defaultCaption: string;
+  claimId: string; videoId: string; linked: Account[]; defaultCaption: string;
   /** Inside another panel: no box or heading of its own. */
   embedded?: boolean;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<Platform[]>(linked.map((l) => l.platform));
+  // Start with one account per platform; with many accounts, tap the others to add them.
+  const [selected, setSelected] = useState<string[]>(() =>
+    (["instagram", "x"] as Platform[]).map((p) => linked.find((l) => l.platform === p)?.id).filter((id): id is string => !!id));
   const [caption, setCaption] = useState(defaultCaption);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [busy, setBusy] = useState(false);
@@ -54,11 +57,16 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     setError(null);
     const r = await fetch("/api/publish", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claimId, videoId, platforms: selected, caption }),
+      body: JSON.stringify({ claimId, videoId, accountIds: selected, caption }),
     }).then((x) => x.json()).catch(() => ({ error: "Network error. Try again." }));
     setBusy(false);
     if (r.error) return setError(r.error);
     setJobs(r.jobs);
+  }
+
+  function label(accountId: string) {
+    const a = linked.find((l) => l.id === accountId);
+    return a ? `${a.platform === "x" ? "X" : "Instagram"} @${a.username}` : "account";
   }
 
   const running = jobs.length > 0 && jobs.some((j) => j.status !== "done" && j.status !== "error");
@@ -73,16 +81,22 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
 
       {!jobs.length && (
         <>
+          {linked.length > 3 && (
+            <div className="actions" style={{ gap: 8 }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(linked.map((l) => l.id))}>Select all {linked.length}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected([])}>Clear</button>
+            </div>
+          )}
           <div className="publish-targets">
             {linked.map((l) => {
-              const on = selected.includes(l.platform);
+              const on = selected.includes(l.id);
               return (
                 <button
-                  key={l.platform}
+                  key={l.id}
                   type="button"
                   className={`target ${l.platform} ${on ? "on" : ""}`}
                   aria-pressed={on}
-                  onClick={() => setSelected((s) => (on ? s.filter((p) => p !== l.platform) : [...s, l.platform]))}
+                  onClick={() => setSelected((s) => (on ? s.filter((id) => id !== l.id) : [...s, l.id]))}
                 >
                   <span className="target-check" aria-hidden="true">{on ? "✓" : ""}</span>
                   <span><strong>{NAMES[l.platform]}</strong><br /><span className="muted small">@{l.username}</span></span>
@@ -93,13 +107,13 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
           <div className="field">
             <label htmlFor={`cap-${videoId}`}>Caption</label>
             <textarea className="textarea" id={`cap-${videoId}`} value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} />
-            {selected.includes("x") && caption.length > 280 && (
+            {linked.some((l) => l.platform === "x" && selected.includes(l.id)) && caption.length > 280 && (
               <span className="muted small">X allows 280 characters, so it'll be shortened there.</span>
             )}
           </div>
           {error && <p className="form-msg error" role="status">{error}</p>}
           <button className="btn btn-cta" disabled={busy || !selected.length || !caption.trim()} onClick={submit}>
-            {busy ? "Starting…" : selected.length ? `Post now to ${selected.map((p) => NAMES[p]).join(" + ")}` : "Pick where to post"}
+            {busy ? "Starting…" : selected.length ? `Post now to ${selected.length === 1 ? label(selected[0]) : `${selected.length} accounts`}` : "Pick where to post"}
           </button>
         </>
       )}
@@ -109,7 +123,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
           {jobs.map((j) => (
             <li key={j.id} className={`job ${j.status}`}>
               <span className="job-dot" aria-hidden="true" />
-              <span className="job-name">{NAMES[j.platform]}</span>
+              <span className="job-name">{j.account_id ? label(j.account_id) : NAMES[j.platform]}</span>
               <span className="job-status">{STATUS[j.status]}</span>
               {j.result_url && <a href={j.result_url} target="_blank" rel="noopener noreferrer">View post ↗</a>}
               {j.error && <span className="job-error">{j.error}</span>}

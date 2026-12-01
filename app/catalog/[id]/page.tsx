@@ -64,7 +64,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
               downloadedAt={claim?.downloaded_at ?? null}
               postedAt={claim?.posted_at ?? null}
               downloadUrl={downloadUrl}
-              linked={linked.map((l) => ({ platform: l.platform, username: l.username }))}
+              linked={linked.map((l) => ({ id: l.id, platform: l.platform, username: l.username }))}
               defaultCaption={defaultCaption}
               postCount={posts?.length ?? 0}
             />

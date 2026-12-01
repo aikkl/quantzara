@@ -1,8 +1,11 @@
 import "server-only";
 import { IG_API_VERSION, callbackUrl, igConfig } from "./config";
 
-// Instagram API with Instagram Login (Business/Creator accounts).
+// Instagram API (Business/Creator accounts). Accounts linked with Instagram Login use graph.instagram.com;
+// accounts linked with Facebook Login (through a Page) use graph.facebook.com. Posting works the same on both.
 const GRAPH = `https://graph.instagram.com/${IG_API_VERSION}`;
+export type IgGraph = "instagram" | "facebook";
+const base = (g: IgGraph) => (g === "facebook" ? `https://graph.facebook.com/${IG_API_VERSION}` : GRAPH);
 export const IG_SCOPES = ["instagram_business_basic", "instagram_business_content_publish"];
 
 async function json<T>(res: Response): Promise<T> {
@@ -61,9 +64,9 @@ export async function igRefresh(accessToken: string) {
 }
 
 /** Step 1: Instagram pulls the video from a public URL into a Reel container. */
-export async function igCreateReel(igUserId: string, accessToken: string, videoUrl: string, caption: string) {
+export async function igCreateReel(g: IgGraph, igUserId: string, accessToken: string, videoUrl: string, caption: string) {
   const r = await json<{ id: string }>(
-    await fetch(`${GRAPH}/${igUserId}/media`, {
+    await fetch(`${base(g)}/${igUserId}/media`, {
       method: "POST",
       body: new URLSearchParams({ media_type: "REELS", video_url: videoUrl, caption, share_to_feed: "true", access_token: accessToken }),
     }),
@@ -72,23 +75,23 @@ export async function igCreateReel(igUserId: string, accessToken: string, videoU
 }
 
 /** Step 2: IN_PROGRESS | FINISHED | ERROR | EXPIRED | PUBLISHED */
-export async function igContainerStatus(containerId: string, accessToken: string) {
+export async function igContainerStatus(g: IgGraph, containerId: string, accessToken: string) {
   const r = await json<{ status_code: string; status?: string }>(
-    await fetch(`${GRAPH}/${containerId}?${new URLSearchParams({ fields: "status_code,status", access_token: accessToken })}`),
+    await fetch(`${base(g)}/${containerId}?${new URLSearchParams({ fields: "status_code,status", access_token: accessToken })}`),
   );
   return r;
 }
 
 /** Step 3: publish and return the post's permalink. */
-export async function igPublish(igUserId: string, accessToken: string, containerId: string) {
+export async function igPublish(g: IgGraph, igUserId: string, accessToken: string, containerId: string) {
   const r = await json<{ id: string }>(
-    await fetch(`${GRAPH}/${igUserId}/media_publish`, {
+    await fetch(`${base(g)}/${igUserId}/media_publish`, {
       method: "POST",
       body: new URLSearchParams({ creation_id: containerId, access_token: accessToken }),
     }),
   );
   const m = await json<{ permalink?: string }>(
-    await fetch(`${GRAPH}/${r.id}?${new URLSearchParams({ fields: "permalink", access_token: accessToken })}`),
+    await fetch(`${base(g)}/${r.id}?${new URLSearchParams({ fields: "permalink", access_token: accessToken })}`),
   ).catch(() => ({ permalink: undefined }));
   return { mediaId: r.id, permalink: m.permalink ?? `https://www.instagram.com/` };
 }

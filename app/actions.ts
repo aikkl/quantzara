@@ -209,9 +209,9 @@ export async function deleteVideo(videoId: string): Promise<ActionResult> {
 
 // ---------- Linked social accounts ----------
 
-export async function unlinkAccount(platform: "instagram" | "x"): Promise<ActionResult> {
+export async function unlinkAccount(accountId: string): Promise<ActionResult> {
   const { supabase, user } = await requireApproved();
-  const { error } = await supabase.from("social_accounts").delete().eq("user_id", user.id).eq("platform", platform);
+  const { error } = await supabase.from("social_accounts").delete().eq("user_id", user.id).eq("id", accountId);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/accounts");
   return { ok: true, message: "Unlinked." };
@@ -363,4 +363,30 @@ export async function prepareClaudeChat(id: string, req: ChatRequest): Promise<A
   if (!req.text.trim() && !files.length) return { ok: false, message: "Write a message or attach a file." };
   if (req.mode === "video" && req.category && !CATEGORIES.includes(req.category)) return { ok: false, message: "Pick a style." };
   return { ok: true, message: "Ready.", prompt: await buildClaudePrompt(supabase, { ...req, files }) };
+}
+
+// ---------- Background Music ----------
+
+export async function createTrack(input: {
+  title: string; artist: string; mood: string; genre: string; duration_seconds: number | null; audio_path: string;
+  source: string; source_url: string; license: string; license_url: string; credit: string;
+}): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  if (!input.title.trim()) return { ok: false, message: "Title is required." };
+  if (!input.mood.trim()) return { ok: false, message: "Pick a mood." };
+  if (!input.audio_path.startsWith("music/")) return { ok: false, message: "Upload the file first." };
+  const { error } = await supabase.from("music_tracks").insert({ ...input, title: input.title.trim(), mood: input.mood.trim().toLowerCase() });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/music");
+  return { ok: true, message: "Track added." };
+}
+
+export async function deleteTrack(id: string): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  const { data: t } = await supabase.from("music_tracks").select("audio_path").eq("id", id).single();
+  const { error } = await supabase.from("music_tracks").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  if (t?.audio_path) await removeObjects(supabase, "videos", [t.audio_path]).catch(() => {});
+  revalidatePath("/music");
+  return { ok: true, message: "Track deleted." };
 }

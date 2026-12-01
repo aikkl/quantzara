@@ -7,7 +7,7 @@ import AddPostForm from "@/components/AddPostForm";
 import PostedCheck from "@/components/PostedCheck";
 import PublishPanel from "@/components/PublishPanel";
 
-type Linked = { platform: "instagram" | "x"; username: string };
+type Linked = { id: string; platform: "instagram" | "x"; username: string };
 
 // One place to post a video: claim it, then either let us post it ("Post for me") or
 // download and post it yourself, then the link is tracked.

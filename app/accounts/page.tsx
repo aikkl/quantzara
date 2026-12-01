@@ -1,28 +1,9 @@
 import Header from "@/components/Header";
-import { listLinked } from "@/lib/social/accounts";
-import { configuredPlatforms } from "@/lib/social/config";
+import { type LinkedAccount, listLinked } from "@/lib/social/accounts";
+import { configuredMethods } from "@/lib/social/config";
 import { requireApproved } from "@/lib/supabase/server";
 import { UnlinkButton } from "./UnlinkButton";
 import "./accounts.css";
-
-const PLATFORMS = [
-  {
-    id: "instagram" as const,
-    name: "Instagram",
-    posts: "Reels",
-    steps: [
-      "Your Instagram must be a Professional account (Creator or Business). Switch for free in Instagram → Settings → Account type.",
-      "Accept the QuantZara tester invite: Instagram → Settings → Apps and websites → Tester invites.",
-      "Tap Link Instagram below and approve.",
-    ],
-  },
-  {
-    id: "x" as const,
-    name: "X",
-    posts: "video posts",
-    steps: ["Tap Link X below.", "Log in to X if asked, then tap Authorize app."],
-  },
-];
 
 function Logo({ id }: { id: "instagram" | "x" }) {
   return id === "x" ? (
@@ -32,11 +13,31 @@ function Logo({ id }: { id: "instagram" | "x" }) {
   );
 }
 
-export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ linked?: string; error?: string }> }) {
+function AccountList({ accounts }: { accounts: LinkedAccount[] }) {
+  if (!accounts.length) return null;
+  return (
+    <ul className="acct-list">
+      {accounts.map((a) => (
+        <li key={a.id}>
+          <span className="acct-pic" aria-hidden="true">
+            {a.picture_url ? <img src={a.picture_url} alt="" referrerPolicy="no-referrer" /> : a.username.charAt(0).toUpperCase()}
+          </span>
+          <span className="acct-name">@{a.username}{a.via === "facebook" && <small className="muted"> via Facebook</small>}</span>
+          <UnlinkButton accountId={a.id} label={`@${a.username}`} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ linked?: string; count?: string; error?: string }> }) {
   const { supabase, user } = await requireApproved();
-  const { linked: justLinked, error } = await searchParams;
+  const { linked: justLinked, count, error } = await searchParams;
   const linked = await listLinked(supabase, user.id);
-  const ready = configuredPlatforms();
+  const ready = configuredMethods();
+  const ig = linked.filter((l) => l.platform === "instagram");
+  const x = linked.filter((l) => l.platform === "x");
+  const n = Number(count) || 0;
 
   return (
     <>
@@ -45,54 +46,87 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
         <p className="eyebrow">Linked accounts</p>
         <h1 style={{ fontSize: "clamp(1.8rem, 3.4vw, 2.6rem)" }}>Post with one tap</h1>
         <p className="section-blurb">
-          Link your accounts once. After that, every video has a <strong style={{ color: "var(--text)" }}>Submit post</strong> button that
-          posts it for you and tracks the link automatically.
+          Link your accounts once, as many as you like. Every video then has a <strong style={{ color: "var(--text)" }}>Post for me</strong> button:
+          pick the accounts and it posts and tracks the links for you.
         </p>
 
-        {justLinked && <p className="form-msg ok" style={{ marginTop: 18 }} role="status">✓ {justLinked === "x" ? "X" : "Instagram"} linked. You can now post straight from any video.</p>}
+        {justLinked && (
+          <p className="form-msg ok" style={{ marginTop: 18 }} role="status">
+            ✓ {justLinked === "x" ? "X account linked." : n > 1 ? `${n} Instagram accounts linked.` : "Instagram linked."} You can now post straight from any video.
+          </p>
+        )}
         {error && <p className="form-msg error" style={{ marginTop: 18 }} role="status">{error}</p>}
 
         <div className="link-grid">
-          {PLATFORMS.map((p) => {
-            const acct = linked.find((l) => l.platform === p.id);
-            return (
-              <section key={p.id} className={`link-card ${p.id} ${acct ? "is-linked" : ""}`} aria-labelledby={`lk-${p.id}`}>
-                <div className="link-top">
-                  <span className="link-logo"><Logo id={p.id} /></span>
-                  <div>
-                    <h2 id={`lk-${p.id}`}>{p.name}</h2>
-                    <p className="muted small">Posts {p.posts}</p>
-                  </div>
-                  <span className={`badge ${acct ? "green" : ""}`} style={{ marginLeft: "auto" }}>{acct ? "Linked" : "Not linked"}</span>
-                </div>
+          <section className={`link-card instagram ${ig.length ? "is-linked" : ""}`} aria-labelledby="lk-ig">
+            <div className="link-top">
+              <span className="link-logo"><Logo id="instagram" /></span>
+              <div>
+                <h2 id="lk-ig">Instagram</h2>
+                <p className="muted small">Posts Reels</p>
+              </div>
+              <span className={`badge ${ig.length ? "green" : ""}`} style={{ marginLeft: "auto" }}>{ig.length ? `${ig.length} linked` : "Not linked"}</span>
+            </div>
 
-                {acct ? (
-                  <div className="stack" style={{ gap: 10 }}>
-                    <p className="linked-as">✓ Linked as <strong>@{acct.username}</strong></p>
-                    <div className="actions">
-                      <a className="btn btn-ghost btn-sm" href={`/api/connect/${p.id}`}>Re-link</a>
-                      <UnlinkButton platform={p.id} />
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <ol className="link-steps">
-                      {p.steps.map((s) => <li key={s}>{s}</li>)}
-                    </ol>
-                    {ready[p.id] ? (
-                      <a className="btn btn-cta link-btn" href={`/api/connect/${p.id}`}>Link {p.name}</a>
-                    ) : (
-                      <button className="btn btn-ghost link-btn" disabled>Coming soon</button>
-                    )}
-                  </>
+            <AccountList accounts={ig} />
+
+            {ready.facebook ? (
+              <>
+                <ol className="link-steps">
+                  <li>Make each Instagram account a Professional account (Creator or Business). It&apos;s free: Instagram → Settings → Account type.</li>
+                  <li>Add each account in <a href="https://business.facebook.com/latest/settings/instagram_account_v2" target="_blank" rel="noopener noreferrer">Meta Business Suite</a>, which connects it to a Facebook Page.</li>
+                  <li>Tap <strong>Connect with Facebook</strong>. Every account shows up. Made a new account? Add it in Business Suite and tap it again.</li>
+                </ol>
+                <a className="btn btn-cta link-btn" href="/api/connect/facebook">{ig.length ? "Connect with Facebook again (adds new accounts)" : "Connect with Facebook"}</a>
+                {ready.instagram && (
+                  <a className="muted small" href="/api/connect/instagram">Or link a single account with Instagram (needs a tester invite)</a>
                 )}
-              </section>
-            );
-          })}
+              </>
+            ) : ready.instagram ? (
+              <>
+                {!ig.length && (
+                  <ol className="link-steps">
+                    <li>Your Instagram must be a Professional account (Creator or Business). Switch for free in Instagram → Settings → Account type.</li>
+                    <li>Accept the QuantZara tester invite: Instagram → Settings → Apps and websites → Tester invites.</li>
+                    <li>Tap Link Instagram below and approve.</li>
+                  </ol>
+                )}
+                <a className={`btn ${ig.length ? "btn-ghost" : "btn-cta"} link-btn`} href="/api/connect/instagram">{ig.length ? "Link another Instagram" : "Link Instagram"}</a>
+              </>
+            ) : (
+              <button className="btn btn-ghost link-btn" disabled>Coming soon</button>
+            )}
+          </section>
+
+          <section className={`link-card x ${x.length ? "is-linked" : ""}`} aria-labelledby="lk-x">
+            <div className="link-top">
+              <span className="link-logo"><Logo id="x" /></span>
+              <div>
+                <h2 id="lk-x">X</h2>
+                <p className="muted small">Posts video posts</p>
+              </div>
+              <span className={`badge ${x.length ? "green" : ""}`} style={{ marginLeft: "auto" }}>{x.length ? `${x.length} linked` : "Not linked"}</span>
+            </div>
+
+            <AccountList accounts={x} />
+
+            {!x.length && (
+              <ol className="link-steps">
+                <li>Tap Link X below.</li>
+                <li>Log in to X if asked, then tap Authorize app.</li>
+              </ol>
+            )}
+            {x.length > 0 && <p className="muted small" style={{ margin: 0 }}>To add another X account, switch to it on x.com first, then tap the button.</p>}
+            {ready.x ? (
+              <a className={`btn ${x.length ? "btn-ghost" : "btn-cta"} link-btn`} href="/api/connect/x">{x.length ? "Link another X account" : "Link X"}</a>
+            ) : (
+              <button className="btn btn-ghost link-btn" disabled>Coming soon</button>
+            )}
+          </section>
         </div>
 
         <p className="muted small" style={{ marginTop: 18 }}>
-          QuantZara only posts when you press Submit post. You can unlink any time, and we never see your password.
+          QuantZara only posts when you press Post. You can unlink any time, and we never see your password.
         </p>
       </main>
     </>

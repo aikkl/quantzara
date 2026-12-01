@@ -1,29 +1,34 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { configuredPlatforms, type SocialPlatform } from "@/lib/social/config";
+import { configuredMethods, type LinkMethod } from "@/lib/social/config";
 import { encrypt, randomToken } from "@/lib/social/crypto";
+import { fbAuthUrl } from "@/lib/social/facebook";
 import { igAuthUrl } from "@/lib/social/instagram";
 import { xAuthUrl } from "@/lib/social/x";
 import { createClient } from "@/lib/supabase/server";
 
-// Starts "Link Instagram" / "Link X": remembers a state (and PKCE verifier) in a short-lived cookie, then redirects.
+const METHODS: LinkMethod[] = ["instagram", "facebook", "x"];
+const NAMES: Record<LinkMethod, string> = { instagram: "Instagram", facebook: "Facebook", x: "X" };
+
+// Starts linking (Instagram, Facebook = all your Instagram accounts, or X): remembers a state
+// (and PKCE verifier) in a short-lived cookie, then redirects to the platform.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
-  const { platform } = await params;
+  const method = (await params).platform as LinkMethod;
   const origin = new URL(request.url).origin;
-  if (platform !== "instagram" && platform !== "x") return NextResponse.redirect(`${origin}/accounts`);
+  if (!METHODS.includes(method)) return NextResponse.redirect(`${origin}/accounts`);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.redirect(`${origin}/login`);
-  if (!configuredPlatforms()[platform as SocialPlatform]) {
-    return NextResponse.redirect(`${origin}/accounts?error=${encodeURIComponent(`${platform === "x" ? "X" : "Instagram"} linking isn't set up yet.`)}`);
+  if (!configuredMethods()[method]) {
+    return NextResponse.redirect(`${origin}/accounts?error=${encodeURIComponent(`${NAMES[method]} linking isn't set up yet.`)}`);
   }
 
   const state = randomToken(16);
   const verifier = randomToken(48);
-  const url = platform === "x" ? xAuthUrl(state, verifier) : igAuthUrl(state);
+  const url = method === "x" ? xAuthUrl(state, verifier) : method === "facebook" ? fbAuthUrl(state) : igAuthUrl(state);
 
   const res = NextResponse.redirect(url);
-  res.cookies.set(`qz_oauth_${platform}`, encrypt(JSON.stringify({ state, verifier, uid: user.id })), {
+  res.cookies.set(`qz_oauth_${method}`, encrypt(JSON.stringify({ state, verifier, uid: user.id })), {
     httpOnly: true, secure: true, sameSite: "lax", path: "/api/connect", maxAge: 600,
   });
   return res;
