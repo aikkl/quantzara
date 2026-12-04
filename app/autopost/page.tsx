@@ -5,10 +5,19 @@ import { AutoPostForm } from "./AutoPostForm";
 import "../accounts/accounts.css";
 import "./autopost.css";
 
-type Schedule = { enabled: boolean; gap_hours: number; account_ids: string[]; next_run_at: string | null; last_run_at: string | null; last_result: string };
-type Job = { id: string; platform: string; status: string; result_url: string | null; error: string | null; created_at: string; videos: { title: string } | null };
+type Schedule = {
+  enabled: boolean; gap_hours: number; account_ids: string[]; next_run_at: string | null; last_run_at: string | null; last_result: string;
+  ig_kinds: ("reel" | "story")[]; share_to_feed: boolean; caption_style: "full" | "caption" | "tags" | "random";
+  hours_start: number | null; hours_end: number | null; timezone: string; jitter_minutes: number;
+};
+type Job = { id: string; platform: string; kind: string; status: string; result_url: string | null; error: string | null; created_at: string; videos: { title: string } | null };
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC" : "—");
+const when = (iso: string | null, tz = "UTC") => {
+  if (!iso) return "—";
+  try { return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: tz, timeZoneName: "short" }); }
+  catch { return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"; }
+};
+const KIND: Record<string, string> = { reel: "Instagram Reel", story: "Instagram Story", post: "X" };
 
 // Auto post: every N hours, a random unclaimed video in the distributor's style is claimed and posted to the accounts they pick.
 export default async function AutoPostPage() {
@@ -16,11 +25,12 @@ export default async function AutoPostPage() {
   const [accounts, { data: schedule }, { data: jobs }, { count: left }] = await Promise.all([
     listLinked(supabase, user.id),
     supabase.from("auto_posters").select("*").eq("user_id", user.id).maybeSingle<Schedule>(),
-    supabase.from("publish_jobs").select("id, platform, status, result_url, error, created_at, videos(title)")
+    supabase.from("publish_jobs").select("id, platform, kind, status, result_url, error, created_at, videos(title)")
       .eq("user_id", user.id).eq("auto", true).order("created_at", { ascending: false }).limit(15),
     supabase.rpc("auto_post_unclaimed_count").then((r) => ({ count: (r.data as number | null) ?? null })),
   ]);
   const on = !!schedule?.enabled;
+  const tz = schedule?.timezone || "UTC";
 
   return (
     <>
@@ -35,7 +45,7 @@ export default async function AutoPostPage() {
 
         <div className="stats">
           <div className="panel stat"><span className="muted small">Status</span><b>{on ? "On" : "Off"}</b></div>
-          <div className="panel stat"><span className="muted small">Next post</span><b style={{ fontSize: "1rem" }}>{on ? when(schedule?.next_run_at ?? null) : "—"}</b></div>
+          <div className="panel stat"><span className="muted small">Next post</span><b style={{ fontSize: "1rem" }}>{on ? when(schedule?.next_run_at ?? null, tz) : "—"}</b></div>
           <div className="panel stat"><span className="muted small">Unclaimed videos left</span><b>{left ?? "—"}</b></div>
         </div>
 
@@ -43,12 +53,19 @@ export default async function AutoPostPage() {
           <div className="panel ap-status">
             <span className="muted small">Latest</span>
             <span>{schedule.last_result}</span>
-            {schedule.last_run_at && <span className="muted small">Last picked a video {when(schedule.last_run_at)}</span>}
+            {schedule.last_run_at && <span className="muted small">Last picked a video {when(schedule.last_run_at, tz)}</span>}
           </div>
         )}
 
-        <AutoPostForm accounts={accounts} enabled={on} gapHours={schedule?.gap_hours ?? 5}
-          accountIds={schedule?.account_ids?.length ? schedule.account_ids : accounts.map((a) => a.id)} />
+        <AutoPostForm accounts={accounts} enabled={on} initial={{
+          gapHours: schedule?.gap_hours ?? 5,
+          accountIds: schedule?.account_ids?.length ? schedule.account_ids : accounts.map((a) => a.id),
+          igKinds: schedule?.ig_kinds?.length ? schedule.ig_kinds : ["reel"],
+          shareToFeed: schedule?.share_to_feed ?? true,
+          captionStyle: schedule?.caption_style ?? "full",
+          hoursStart: schedule?.hours_start ?? null, hoursEnd: schedule?.hours_end ?? null,
+          timezone: tz, jitterMinutes: schedule?.jitter_minutes ?? 0,
+        }} />
 
         <section className="row" aria-labelledby="ap-recent">
           <div className="row-head"><h2 id="ap-recent">Recent auto posts</h2></div>
@@ -57,7 +74,7 @@ export default async function AutoPostPage() {
               {(jobs as unknown as Job[]).map((j) => (
                 <li key={j.id}>
                   <span className="ap-title">{j.videos?.title ?? "Video"}</span>
-                  <span className="muted small">{j.platform === "x" ? "X" : "Instagram"} · {when(j.created_at)}</span>
+                  <span className="muted small">{KIND[j.kind] ?? j.platform} · {when(j.created_at, tz)}</span>
                   {j.status === "done" && j.result_url ? <a className="badge green" href={j.result_url} target="_blank" rel="noreferrer">Posted</a>
                     : j.status === "error" ? <span className="badge red" title={j.error ?? ""}>Failed</span>
                     : <span className="badge amber">Posting…</span>}

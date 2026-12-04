@@ -1,22 +1,23 @@
 import "server-only";
 import { createClient as createSupabase, type SupabaseClient } from "@supabase/supabase-js";
-import { defaultHashtags } from "@/lib/hashtags";
+import { defaultHashtags, randomHashtags } from "@/lib/hashtags";
 import type { Category } from "@/lib/types";
 import { type AccountRow, freshToken, type FreshToken } from "./accounts";
 import { encrypt } from "./crypto";
-import { beginPost, finishPost } from "./publish";
+import { beginPost, finishPost, type PostKind } from "./publish";
 
 // The auto poster's runner. Postgres (pg_cron) calls /api/auto-post/run every few minutes when
 // something is due, with a secret only the database knows. Every write here goes through the
 // auto_post_* functions, which check that secret, because the site only has the anon key.
 
+export type CaptionStyle = "full" | "caption" | "tags" | "random";
 type DueRun = {
-  user_id: string; claim_id: string;
+  user_id: string; claim_id: string; caption_style: CaptionStyle;
   video: { id: string; title: string; caption: string; hashtags: string[] | null; category: Category; video_path: string };
-  jobs: { job_id: string; account: AccountRow }[] | null;
+  jobs: { job_id: string; kind: PostKind; share_to_feed: boolean; account: AccountRow }[] | null;
 };
-type ProcessingJob = { job_id: string; external_ref: string; caption: string; account: AccountRow };
-type Pending = { jobId: string; ref: string; caption: string; acct: FreshToken };
+type ProcessingJob = { job_id: string; external_ref: string; caption: string; kind: PostKind; account: AccountRow };
+type Pending = { jobId: string; ref: string; caption: string; kind: PostKind; acct: FreshToken };
 
 const anon = () => createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -24,9 +25,12 @@ const anon = () => createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process
 
 export class BadSecret extends Error {}
 
-const captionFor = (v: DueRun["video"]) => {
-  const tags = v.hashtags?.length ? v.hashtags.slice(0, 5) : defaultHashtags(v.category);
-  return [v.caption?.trim(), tags.join(" ")].filter(Boolean).join("\n\n").slice(0, 2200);
+/** full: caption + the video's hashtags · caption: caption only · tags: hashtags only · random: caption + 5 random style hashtags. */
+const captionFor = (v: DueRun["video"], style: CaptionStyle) => {
+  const own = v.hashtags?.length ? v.hashtags.slice(0, 5) : defaultHashtags(v.category);
+  const tags = style === "caption" ? [] : style === "random" ? randomHashtags(v.category, own) : own;
+  const text = style === "tags" ? "" : v.caption?.trim();
+  return [text, tags.join(" ")].filter(Boolean).join("\n\n").slice(0, 2200);
 };
 
 const message = (e: unknown) => (e as Error)?.message?.slice(0, 300) || "Something went wrong.";
@@ -65,7 +69,7 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
   /** One check of a post the platform is processing; null while it's still processing. */
   const advance = async (p: Pending): Promise<"done" | "error" | null> => {
     try {
-      const url = await finishPost(p.acct, p.ref, p.caption, () => updateJob(p.jobId, { status: "publishing" }));
+      const url = await finishPost(p.acct, p.ref, p.caption, p.kind, () => updateJob(p.jobId, { status: "publishing" }));
       if (!url) return null;
       await updateJob(p.jobId, { status: "done", url });
       return "done";
@@ -81,7 +85,7 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
   // 1. Posts still processing from earlier rounds.
   for (const j of await rpc<ProcessingJob[]>("auto_post_processing", {})) {
     try {
-      pending.push({ jobId: j.job_id, ref: j.external_ref, caption: j.caption, acct: await tokenFor(j.account) });
+      pending.push({ jobId: j.job_id, ref: j.external_ref, caption: j.caption, kind: j.kind, acct: await tokenFor(j.account) });
     } catch (e) {
       await updateJob(j.job_id, { status: "error", error: message(e) }); failed++;
     }
@@ -90,14 +94,14 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
   // 2. New posts for everyone whose gap is up.
   const runs = await rpc<DueRun[]>("auto_post_claim_due", { p_limit: 3 });
   for (const run of runs) {
-    const caption = captionFor(run.video);
+    const caption = captionFor(run.video, run.caption_style ?? "full");
     for (const job of run.jobs ?? []) {
       try {
         const acct = await tokenFor(job.account);
         await updateJob(job.job_id, { caption });
-        const out = await beginPost(db as SupabaseClient, acct, run.video.video_path, caption);
+        const out = await beginPost(db as SupabaseClient, acct, run.video.video_path, caption, { kind: job.kind, shareToFeed: job.share_to_feed });
         if (out.url) { await updateJob(job.job_id, { status: "done", ref: out.ref, url: out.url }); posted++; }
-        else { await updateJob(job.job_id, { status: "processing", ref: out.ref }); pending.push({ jobId: job.job_id, ref: out.ref, caption, acct }); }
+        else { await updateJob(job.job_id, { status: "processing", ref: out.ref }); pending.push({ jobId: job.job_id, ref: out.ref, caption, kind: job.kind, acct }); }
       } catch (e) {
         await updateJob(job.job_id, { status: "error", error: message(e) }); failed++;
       }

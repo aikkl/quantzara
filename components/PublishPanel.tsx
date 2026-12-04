@@ -7,9 +7,11 @@ import PostedCheck from "./PostedCheck";
 
 type Platform = "instagram" | "x";
 type Account = { id: string; platform: Platform; username: string };
-type Job = { id: string; platform: Platform; account_id: string | null; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
+type Kind = "reel" | "story" | "post";
+type Job = { id: string; platform: Platform; account_id: string | null; kind?: Kind; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
 
-const NAMES: Record<Platform, string> = { instagram: "Instagram Reels", x: "X" };
+const NAMES: Record<Platform, string> = { instagram: "Instagram", x: "X" };
+const KIND_NAMES: Record<Kind, string> = { reel: "Reel", story: "Story", post: "Post" };
 const STATUS: Record<Job["status"], string> = {
   uploading: "Uploading…", processing: "Processing video…", publishing: "Publishing…", done: "Posted", error: "Failed",
 };
@@ -24,6 +26,8 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
   const [selected, setSelected] = useState<string[]>(() =>
     (["instagram", "x"] as Platform[]).map((p) => linked.find((l) => l.platform === p)?.id).filter((id): id is string => !!id));
   const [caption, setCaption] = useState(defaultCaption);
+  const [igKinds, setIgKinds] = useState<("reel" | "story")[]>(["reel"]);
+  const [shareToFeed, setShareToFeed] = useState(true);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +61,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     setError(null);
     const r = await fetch("/api/publish", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claimId, videoId, accountIds: selected, caption }),
+      body: JSON.stringify({ claimId, videoId, accountIds: selected, caption, igKinds, shareToFeed }),
     }).then((x) => x.json()).catch(() => ({ error: "Network error. Try again." }));
     setBusy(false);
     if (r.error) return setError(r.error);
@@ -69,6 +73,13 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     return a ? `${a.platform === "x" ? "X" : "Instagram"} @${a.username}` : "account";
   }
 
+  const igPicked = linked.some((l) => l.platform === "instagram" && selected.includes(l.id));
+  const toggleKind = (k: "reel" | "story") => setIgKinds((ks) => {
+    const next = ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k];
+    return next.length ? next : ks;
+  });
+  const needsCaption = selected.some((id) => linked.find((l) => l.id === id)?.platform === "x") || igKinds.includes("reel");
+  const postCount = selected.reduce((n, id) => n + (linked.find((l) => l.id === id)?.platform === "instagram" ? igKinds.length : 1), 0);
   const running = jobs.length > 0 && jobs.some((j) => j.status !== "done" && j.status !== "error");
   const allDone = jobs.length > 0 && jobs.every((j) => j.status === "done");
 
@@ -104,6 +115,25 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
               );
             })}
           </div>
+          {igPicked && (
+            <div className="field">
+              <span className="muted small">Post on Instagram as</span>
+              <div className="publish-kinds">
+                {(["reel", "story"] as const).map((k) => (
+                  <button key={k} type="button" className={`kind-chip ${igKinds.includes(k) ? "on" : ""}`} aria-pressed={igKinds.includes(k)} onClick={() => toggleKind(k)}>
+                    {igKinds.includes(k) ? "✓ " : ""}{KIND_NAMES[k]}
+                  </button>
+                ))}
+              </div>
+              {igKinds.includes("reel") && (
+                <label className="publish-check">
+                  <input type="checkbox" checked={shareToFeed} onChange={(e) => setShareToFeed(e.target.checked)} />
+                  Show the Reel in the main feed too
+                </label>
+              )}
+              {igKinds.includes("story") && <span className="muted small">Stories have no caption and disappear after 24 hours.</span>}
+            </div>
+          )}
           <div className="field">
             <label htmlFor={`cap-${videoId}`}>Caption</label>
             <textarea className="textarea" id={`cap-${videoId}`} value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} />
@@ -112,8 +142,10 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
             )}
           </div>
           {error && <p className="form-msg error" role="status">{error}</p>}
-          <button className="btn btn-cta" disabled={busy || !selected.length || !caption.trim()} onClick={submit}>
-            {busy ? "Starting…" : selected.length ? `Post now to ${selected.length === 1 ? label(selected[0]) : `${selected.length} accounts`}` : "Pick where to post"}
+          <button className="btn btn-cta" disabled={busy || !selected.length || (needsCaption && !caption.trim())} onClick={submit}>
+            {busy ? "Starting…" : selected.length
+              ? postCount > selected.length ? `Post now (${postCount} posts)` : `Post now to ${selected.length === 1 ? label(selected[0]) : `${selected.length} accounts`}`
+              : "Pick where to post"}
           </button>
         </>
       )}
@@ -123,7 +155,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
           {jobs.map((j) => (
             <li key={j.id} className={`job ${j.status}`}>
               <span className="job-dot" aria-hidden="true" />
-              <span className="job-name">{j.account_id ? label(j.account_id) : NAMES[j.platform]}</span>
+              <span className="job-name">{j.account_id ? label(j.account_id) : NAMES[j.platform]}{j.platform === "instagram" && j.kind ? ` · ${KIND_NAMES[j.kind]}` : ""}</span>
               <span className="job-status">{STATUS[j.status]}</span>
               {j.result_url && <a href={j.result_url} target="_blank" rel="noopener noreferrer">View post ↗</a>}
               {j.error && <span className="job-error">{j.error}</span>}

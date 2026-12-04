@@ -358,6 +358,11 @@ td a { color: var(--accent-soft); word-break: break-all; }
   border: 1.5px solid var(--line-4); font-size: .8rem; font-weight: 800;
 }
 .target.on .target-check { background: var(--grad-cta); border-color: transparent; color: #fff; }
+.publish-kinds { display: flex; gap: 8px; flex-wrap: wrap; }
+.kind-chip { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-3); background: var(--surface-3); color: var(--text); font-weight: 600; font-size: .88rem; cursor: pointer; }
+.kind-chip.on { border-color: var(--accent-line); background: #a78bfa1a; }
+.publish-check { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; }
+.publish-check input { accent-color: var(--accent); }
 .job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .job {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px;

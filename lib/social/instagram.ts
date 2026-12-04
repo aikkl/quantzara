@@ -67,13 +67,19 @@ export async function igRefresh(accessToken: string) {
   return { accessToken: r.access_token, expiresAt: new Date(Date.now() + r.expires_in * 1000) };
 }
 
-/** Step 1: Instagram pulls the video from a public URL into a Reel container. */
-export async function igCreateReel(g: IgGraph, igUserId: string, accessToken: string, videoUrl: string, caption: string) {
+/**
+ * Step 1: Instagram pulls the video from a public URL into a container: a Reel (shown in the feed too
+ * unless shareToFeed is false) or a Story (Stories take no caption).
+ */
+export async function igCreateMedia(
+  g: IgGraph, igUserId: string, accessToken: string, videoUrl: string, caption: string,
+  opts: { kind: "reel" | "story"; shareToFeed?: boolean } = { kind: "reel" },
+) {
+  const params: Record<string, string> = opts.kind === "story"
+    ? { media_type: "STORIES", video_url: videoUrl, access_token: accessToken }
+    : { media_type: "REELS", video_url: videoUrl, caption, share_to_feed: opts.shareToFeed === false ? "false" : "true", access_token: accessToken };
   const r = await json<{ id: string }>(
-    await fetch(`${base(g)}/${igUserId}/media`, {
-      method: "POST",
-      body: new URLSearchParams({ media_type: "REELS", video_url: videoUrl, caption, share_to_feed: "true", access_token: accessToken }),
-    }),
+    await fetch(`${base(g)}/${igUserId}/media`, { method: "POST", body: new URLSearchParams(params) }),
   );
   return r.id;
 }
@@ -97,5 +103,5 @@ export async function igPublish(g: IgGraph, igUserId: string, accessToken: strin
   const m = await json<{ permalink?: string }>(
     await fetch(`${base(g)}/${r.id}?${new URLSearchParams({ fields: "permalink", access_token: accessToken })}`),
   ).catch(() => ({ permalink: undefined }));
-  return { mediaId: r.id, permalink: m.permalink ?? `https://www.instagram.com/` };
+  return { mediaId: r.id, permalink: m.permalink };
 }

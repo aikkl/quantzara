@@ -19,6 +19,8 @@ export async function POST(request: NextRequest) {
     const jobs = await startPublish(supabase, user.id, {
       claimId: String(body.claimId ?? ""), videoId: String(body.videoId ?? ""), accountIds,
       caption: String(body.caption ?? "").slice(0, 2200),
+      igKinds: (Array.isArray(body.igKinds) ? body.igKinds : ["reel"]).filter((k: unknown): k is "reel" | "story" => k === "reel" || k === "story"),
+      shareToFeed: body.shareToFeed !== false,
     });
     return NextResponse.json({ jobs });
   } catch (e) {
