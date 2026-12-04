@@ -2,9 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import type { Category } from "@/lib/types";
 
 export type AutoPostState = { ok?: string; error?: string };
 export type AutoPostSettings = {
+  /** The catalog this schedule posts from (distributors: always their style). */
+  category: Category;
   gapHours: number; accountIds: string[];
   igKinds: ("reel" | "story")[]; shareToFeed: boolean; captionStyle: "full" | "caption" | "tags" | "random";
   hoursStart: number | null; hoursEnd: number | null; timezone: string; jitterMinutes: number;
@@ -27,6 +30,7 @@ export async function saveAutoPoster(enabled: boolean, s: AutoPostSettings): Pro
     p_hours_end: start !== null && end !== null ? end : null,
     p_timezone: String(s.timezone || "UTC").slice(0, 64),
     p_jitter_minutes: Math.round(s.jitterMinutes),
+    p_category: s.category,
   });
   if (error) return { error: error.message };
   revalidatePath("/autopost");

@@ -49,7 +49,7 @@ export function AutoPostForm({ accounts, enabled, initial }: { accounts: LinkedA
 
       <fieldset className="field ap-group">
         <legend>Post to</legend>
-        {accounts.length === 0 && <p className="muted small">No linked accounts yet. <a href="/accounts">Link one first.</a></p>}
+        {accounts.length === 0 && <p className="muted small">No accounts for this catalog yet. <a href="/accounts">Link one, or assign one to this catalog.</a></p>}
         {accounts.map((a) => (
           <label key={a.id} className={`ap-acct ${s.accountIds.includes(a.id) ? "on" : ""}`}>
             <input type="checkbox" checked={s.accountIds.includes(a.id)} onChange={() => toggleAccount(a.id)} />

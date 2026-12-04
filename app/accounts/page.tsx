@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import { type LinkedAccount, listLinked } from "@/lib/social/accounts";
 import { configuredMethods } from "@/lib/social/config";
 import { requireApproved } from "@/lib/supabase/server";
+import { AssignSelect } from "./AssignSelect";
 import { UnlinkButton } from "./UnlinkButton";
 import "./accounts.css";
 
@@ -26,6 +27,7 @@ function AccountList({ accounts }: { accounts: LinkedAccount[] }) {
             {a.picture_url ? <img src={a.picture_url} alt="" referrerPolicy="no-referrer" /> : a.username.charAt(0).toUpperCase()}
           </span>
           <span className="acct-name">@{a.username}</span>
+          <AssignSelect accountId={a.id} label={`@${a.username}`} value={a.category} />
           <UnlinkButton accountId={a.id} label={`@${a.username}`} />
         </li>
       ))}
@@ -52,6 +54,10 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
         <p className="section-blurb">
           Link your accounts once, as many as you like. Every video then has a <strong style={{ color: "var(--text)" }}>Post for me</strong> button:
           pick the accounts and it posts and tracks the links for you.
+        </p>
+        <p className="muted small" style={{ marginTop: 8 }}>
+          Assign an account to a catalog and it only shows (and auto posts) there: an account on Futures Four never appears on Pro Desk.
+          Accounts on All catalogs show everywhere.
         </p>
 
         {justLinked && (

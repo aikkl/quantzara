@@ -1,12 +1,15 @@
 import Header from "@/components/Header";
-import { listLinked } from "@/lib/social/accounts";
+import Link from "next/link";
+import { LANES, laneById } from "@/lib/lanes";
+import { forCatalog, listLinked } from "@/lib/social/accounts";
 import { requireStyle } from "@/lib/supabase/server";
+import type { Category } from "@/lib/types";
 import { AutoPostForm } from "./AutoPostForm";
 import "../accounts/accounts.css";
 import "./autopost.css";
 
 type Schedule = {
-  enabled: boolean; gap_hours: number; account_ids: string[]; next_run_at: string | null; last_run_at: string | null; last_result: string;
+  category: Category; enabled: boolean; gap_hours: number; account_ids: string[]; next_run_at: string | null; last_run_at: string | null; last_result: string;
   ig_kinds: ("reel" | "story")[]; share_to_feed: boolean; caption_style: "full" | "caption" | "tags" | "random";
   hours_start: number | null; hours_end: number | null; timezone: string; jitter_minutes: number;
 };
@@ -19,16 +22,25 @@ const when = (iso: string | null, tz = "UTC") => {
 };
 const KIND: Record<string, string> = { reel: "Instagram Reel", story: "Instagram Story", post: "X" };
 
-// Auto post: every N hours, a random unclaimed video in the distributor's style is claimed and posted to the accounts they pick.
-export default async function AutoPostPage() {
+// Auto post: every N hours, a random unclaimed video in a catalog is claimed and posted to the accounts picked for it.
+// Distributors run one for their style; admins run one per catalog, each with its own accounts and timing.
+export default async function AutoPostPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { supabase, user, profile } = await requireStyle();
-  const [accounts, { data: schedule }, { data: jobs }, { count: left }] = await Promise.all([
+  const { c } = await searchParams;
+  const isAdmin = profile.role === "admin";
+  const asked = LANES.find((l) => l.id === c)?.id;
+  const category: Category = isAdmin ? (asked ?? profile.content_style ?? LANES[0].id) : profile.content_style!;
+  const lane = laneById(category);
+
+  const [linked, { data: schedules }, { data: jobs }, { count: left }] = await Promise.all([
     listLinked(supabase, user.id),
-    supabase.from("auto_posters").select("*").eq("user_id", user.id).maybeSingle<Schedule>(),
-    supabase.from("publish_jobs").select("id, platform, kind, status, result_url, error, created_at, videos(title)")
-      .eq("user_id", user.id).eq("auto", true).order("created_at", { ascending: false }).limit(15),
-    supabase.rpc("auto_post_unclaimed_count").then((r) => ({ count: (r.data as number | null) ?? null })),
+    supabase.from("auto_posters").select("*").eq("user_id", user.id).returns<Schedule[]>(),
+    supabase.from("publish_jobs").select("id, platform, kind, status, result_url, error, created_at, videos!inner(title, category)")
+      .eq("user_id", user.id).eq("auto", true).eq("videos.category", category).order("created_at", { ascending: false }).limit(15),
+    supabase.rpc("auto_post_unclaimed_count", { p_category: category }).then((r) => ({ count: (r.data as number | null) ?? null })),
   ]);
+  const accounts = forCatalog(linked, category);
+  const schedule = schedules?.find((x) => x.category === category) ?? null;
   const on = !!schedule?.enabled;
   const tz = schedule?.timezone || "UTC";
 
@@ -39,9 +51,23 @@ export default async function AutoPostPage() {
         <p className="eyebrow">Auto post</p>
         <h1 style={{ fontSize: "clamp(1.8rem, 3.4vw, 2.6rem)" }}>Posts itself, every few hours</h1>
         <p className="section-blurb">
-          Pick the gap and the accounts. Every gap, QuantZara picks a random video nobody has claimed in your style
-          ({profile.content_style ?? "all styles"}), claims it for you and posts it to those accounts. Claimed videos are never posted.
+          Pick the gap and the accounts. Every gap, QuantZara picks a random video nobody has claimed in {isAdmin ? "this catalog" : "your style"}
+          ({lane.title}), claims it for you and posts it to those accounts. Claimed videos are never posted.
+          Only accounts assigned to {lane.title} (or to all catalogs) can be picked.
         </p>
+
+        {isAdmin && (
+          <nav className="ap-tabs" aria-label="Catalog">
+            {LANES.map((l) => {
+              const live = schedules?.some((x) => x.category === l.id && x.enabled);
+              return (
+                <Link key={l.id} href={`/autopost?c=${l.id}`} className={`ap-tab ${l.id === category ? "on" : ""}`} aria-current={l.id === category ? "page" : undefined}>
+                  {l.title}{live && <span className="badge green">On</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
 
         <div className="stats">
           <div className="panel stat"><span className="muted small">Status</span><b>{on ? "On" : "Off"}</b></div>
@@ -57,7 +83,8 @@ export default async function AutoPostPage() {
           </div>
         )}
 
-        <AutoPostForm accounts={accounts} enabled={on} initial={{
+        <AutoPostForm key={category} accounts={accounts} enabled={on} initial={{
+          category,
           gapHours: schedule?.gap_hours ?? 5,
           accountIds: schedule?.account_ids?.length ? schedule.account_ids : accounts.map((a) => a.id),
           igKinds: schedule?.ig_kinds?.length ? schedule.ig_kinds : ["reel"],

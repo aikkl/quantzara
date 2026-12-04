@@ -1,11 +1,19 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Category } from "@/lib/types";
 import type { LinkMethod, SocialPlatform } from "./config";
 import { decrypt, encrypt } from "./crypto";
 import { igRefresh } from "./instagram";
 import { xRefresh } from "./x";
 
-export type LinkedAccount = { id: string; platform: SocialPlatform; via: LinkMethod; username: string; picture_url: string | null; created_at: string };
+/** category: the catalog the account is assigned to (it then only shows and posts there); null shows everywhere. */
+export type LinkedAccount = {
+  id: string; platform: SocialPlatform; via: LinkMethod; username: string; picture_url: string | null; category: Category | null; created_at: string;
+};
+
+/** Accounts usable in one catalog: assigned to it, or not assigned to any. */
+export const forCatalog = <T extends { category: Category | null }>(accounts: T[], category: Category) =>
+  accounts.filter((a) => !a.category || a.category === category);
 
 /** Adds or updates one linked account (an account is unique per user, platform and its id on the platform). */
 export async function saveAccount(
@@ -21,7 +29,7 @@ export async function saveAccount(
 }
 
 export async function listLinked(supabase: SupabaseClient, userId: string): Promise<LinkedAccount[]> {
-  const { data } = await supabase.from("social_accounts").select("id, platform, via, username, picture_url, created_at")
+  const { data } = await supabase.from("social_accounts").select("id, platform, via, username, picture_url, category, created_at")
     .eq("user_id", userId).order("platform").order("username");
   return (data ?? []) as LinkedAccount[];
 }

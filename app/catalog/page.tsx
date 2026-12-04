@@ -9,7 +9,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const { supabase, user, profile } = await requireStyle();
   const { lang } = await searchParams;
   const isAdmin = profile.role === "admin";
-  const myStyle = profile.content_style;
+  // Admins work every catalog, even if they once picked a style.
+  const myStyle = isAdmin ? null : profile.content_style;
 
   let query = supabase.from("videos").select("*").eq("is_published", true).order("created_at", { ascending: false });
   if (myStyle) query = query.eq("category", myStyle);

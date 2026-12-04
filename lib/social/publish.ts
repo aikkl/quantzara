@@ -111,11 +111,13 @@ export async function startPublish(
   const { data: claim } = await supabase.from("claims").select("id, video_id")
     .eq("id", input.claimId).eq("distributor_id", userId).maybeSingle();
   if (!claim || claim.video_id !== input.videoId) throw new Error("Claim this video first.");
-  const { data: video } = await supabase.from("videos").select("video_path").eq("id", input.videoId).single();
+  const { data: video } = await supabase.from("videos").select("video_path, category").eq("id", input.videoId).single();
   if (!video) throw new Error("Video not found.");
 
-  const { data: accounts } = await supabase.from("social_accounts").select("id, platform").eq("user_id", userId).in("id", input.accountIds);
-  if (!accounts?.length) throw new Error("Pick at least one linked account.");
+  // Accounts assigned to another catalog can't post this video.
+  const { data: accounts } = await supabase.from("social_accounts").select("id, platform").eq("user_id", userId).in("id", input.accountIds)
+    .or(`category.is.null,category.eq.${video.category}`);
+  if (!accounts?.length) throw new Error("Pick at least one account linked to this catalog.");
   const shareToFeed = input.shareToFeed !== false;
 
   const jobs: PublishJob[] = [];

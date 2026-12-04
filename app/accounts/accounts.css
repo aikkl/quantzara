@@ -24,3 +24,5 @@
 .acct-pic img { width: 100%; height: 100%; object-fit: cover; }
 .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .9rem; }
 .acct-name small { font-weight: 400; }
+.acct-assign { width: auto; max-width: 140px; padding: 5px 8px; font-size: .8rem; flex-shrink: 0; }
+.acct-assign.on { border-color: var(--accent-soft, #a78bfa); color: var(--text); }

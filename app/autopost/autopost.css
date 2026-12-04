@@ -17,3 +17,12 @@
 .ap-chip.on { border-color: var(--accent-line); }
 .ap-chip input, .ap-check input { accent-color: var(--accent); }
 .ap-check { display: flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; flex-wrap: wrap; }
+
+.ap-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 4px; }
+.ap-tab {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line-3); color: var(--text-2); font-size: .9rem; font-weight: 600; text-decoration: none;
+}
+.ap-tab:hover { color: var(--text); border-color: var(--line-4); }
+.ap-tab.on { color: var(--text); border-color: var(--accent-soft, #a78bfa); background: var(--surface-3); }
+.ap-tab .badge { font-size: .7rem; padding: 2px 7px; }

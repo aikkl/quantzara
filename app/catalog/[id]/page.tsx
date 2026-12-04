@@ -6,7 +6,7 @@ import { requireApproved } from "@/lib/supabase/server";
 import type { Claim, Post, Video } from "@/lib/types";
 import CaptionBox from "@/components/CaptionBox";
 import { defaultHashtags } from "@/lib/hashtags";
-import { listLinked } from "@/lib/social/accounts";
+import { forCatalog, listLinked } from "@/lib/social/accounts";
 import { videoUrl } from "@/lib/storage";
 import ClaimPanel from "./ClaimPanel";
 
@@ -23,7 +23,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
     videoUrl(supabase, video.video_path, 60 * 60, `${video.title.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`),
   ]);
 
-  const linked = claim ? await listLinked(supabase, user.id) : [];
+  // Accounts assigned to another catalog never show here.
+  const linked = claim ? forCatalog(await listLinked(supabase, user.id), video.category) : [];
   const { data: posts } = claim
     ? await supabase.from("posts").select("*").eq("claim_id", claim.id).order("created_at", { ascending: false })
     : { data: [] as Post[] };

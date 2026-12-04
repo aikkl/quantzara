@@ -10,8 +10,8 @@ type ClaimRow = { id: string; video_id: string; downloaded_at: string | null; po
 
 // Home for signed-in, approved people: what to post next and how it's going.
 export default async function Dashboard({ supabase, userId, profile }: { supabase: Supabase; userId: string; profile: Profile }) {
-  const style = profile.content_style;
   const isAdmin = profile.role === "admin";
+  const style = isAdmin ? null : profile.content_style;   // admins work every catalog
 
   let nextQuery = supabase.from("videos").select("*").eq("is_published", true).order("created_at", { ascending: false }).limit(16);
   if (style) nextQuery = nextQuery.eq("category", style);
