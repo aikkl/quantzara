@@ -91,8 +91,11 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
     }
   }
 
-  // 2. New posts for everyone whose gap is up.
-  const runs = await rpc<DueRun[]>("auto_post_claim_due", { p_limit: 3 });
+  // 2. New posts for everyone whose gap is up, then scheduled posts whose time has come.
+  const runs = [
+    ...await rpc<DueRun[]>("auto_post_claim_due", { p_limit: 3 }),
+    ...await rpc<DueRun[]>("auto_post_queue_due", { p_limit: 5 }),
+  ];
   for (const run of runs) {
     const caption = captionFor(run.video, run.caption_style ?? "full");
     for (const job of run.jobs ?? []) {

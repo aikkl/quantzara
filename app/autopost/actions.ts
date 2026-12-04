@@ -36,3 +36,45 @@ export async function saveAutoPoster(enabled: boolean, s: AutoPostSettings): Pro
   revalidatePath("/autopost");
   return { ok: enabled ? "Auto post is on." : "Auto post is off." };
 }
+
+// ---------------------------------------------------------------------------
+// Scheduled posts: chosen videos, each with its own time
+// ---------------------------------------------------------------------------
+export type PostOptions = { igKinds: ("reel" | "story")[]; shareToFeed: boolean; captionStyle: AutoPostSettings["captionStyle"] };
+const UUID = /^[0-9a-f-]{36}$/i;
+const okTime = (at: string) => !Number.isNaN(Date.parse(at));
+
+/** Claims the videos and schedules each at its time. */
+export async function scheduleVideos(category: Category, items: { videoId: string; at: string }[], accountIds: string[], o: PostOptions): Promise<AutoPostState> {
+  const clean = items.filter((i) => UUID.test(i.videoId) && okTime(i.at)).slice(0, 500).map((i) => ({ video_id: i.videoId, at: new Date(i.at).toISOString() }));
+  if (!clean.length) return { error: "Pick at least one video." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("auto_post_schedule", {
+    p_category: category, p_items: clean, p_account_ids: accountIds.filter((id) => UUID.test(id)).slice(0, 50),
+    p_ig_kinds: o.igKinds.filter((k) => k === "reel" || k === "story"), p_share_to_feed: o.shareToFeed, p_caption_style: o.captionStyle,
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/autopost");
+  const n = (data as number) ?? 0;
+  const missed = clean.length - n;
+  return { ok: `Scheduled ${n} post${n === 1 ? "" : "s"}.${missed ? ` ${missed} video${missed === 1 ? " was" : "s were"} claimed by someone else and left out.` : ""}` };
+}
+
+/** New times for waiting posts. */
+export async function retimeQueue(items: { id: string; at: string }[]): Promise<AutoPostState> {
+  const clean = items.filter((i) => UUID.test(i.id) && okTime(i.at)).slice(0, 500).map((i) => ({ id: i.id, at: new Date(i.at).toISOString() }));
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("auto_post_retime", { p_items: clean });
+  if (error) return { error: error.message };
+  revalidatePath("/autopost");
+  return { ok: `New times for ${data as number} post${data === 1 ? "" : "s"}.` };
+}
+
+/** Cancels waiting posts; their videos go back to unclaimed. */
+export async function unscheduleQueue(ids: string[]): Promise<AutoPostState> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("auto_post_unschedule", { p_ids: ids.filter((id) => UUID.test(id)).slice(0, 500) });
+  if (error) return { error: error.message };
+  revalidatePath("/autopost");
+  return { ok: `Canceled ${data as number} post${data === 1 ? "" : "s"}. The videos are unclaimed again.` };
+}
