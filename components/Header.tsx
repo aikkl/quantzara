@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 
-export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" }) {
+export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" }) {
   const { user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   const cur = (k: string) => (active === k ? "page" : undefined);
@@ -19,6 +19,7 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
           <Link href="/catalog" aria-current={cur("catalog")}>Catalog</Link>
           <Link href="/my" aria-current={cur("my")}>My posts</Link>
           <Link href="/accounts" aria-current={cur("accounts")}>Linked accounts</Link>
+          <Link href="/autopost" aria-current={cur("autopost")}>Auto post</Link>
           {profile?.role === "admin" && <Link href="/admin" aria-current={cur("admin")}>Admin</Link>}
           {profile?.role === "admin" && <Link href="/music" aria-current={cur("music")}>Background Music</Link>}
           {profile?.role === "admin" && <Link href="/studio" aria-current={cur("studio")}>Studio</Link>}

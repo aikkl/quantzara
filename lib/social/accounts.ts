@@ -26,12 +26,22 @@ export async function listLinked(supabase: SupabaseClient, userId: string): Prom
   return (data ?? []) as LinkedAccount[];
 }
 
-/** Decrypted, fresh access token for one linked account (refreshes when close to expiry). */
-export async function getAccessToken(supabase: SupabaseClient, userId: string, accountId: string) {
-  const { data: row } = await supabase.from("social_accounts").select("*").eq("user_id", userId).eq("id", accountId).maybeSingle();
-  if (!row) throw new Error("That account isn't linked any more. Link it again on Linked accounts.");
+/** A social_accounts row as stored (tokens still encrypted). */
+export type AccountRow = {
+  id: string; platform: SocialPlatform; via: LinkMethod; external_id: string; username: string; picture_url: string | null;
+  token_enc: string; refresh_enc: string | null; expires_at: string | null;
+};
 
+export type FreshToken = {
+  accessToken: string; externalId: string; username: string; platform: SocialPlatform; via: LinkMethod;
+  /** Set when the token was refreshed and has to be saved. */
+  refreshed: { accessToken: string; refreshToken: string | null; expiresAt: Date | null } | null;
+};
+
+/** Decrypts a stored account's token, refreshing it when close to expiry. */
+export async function freshToken(row: AccountRow): Promise<FreshToken> {
   let accessToken = decrypt(row.token_enc);
+  let refreshed: FreshToken["refreshed"] = null;
   // Facebook Page tokens don't expire. X tokens last ~2h; Instagram Login tokens ~60 days (refresh under 7 days left).
   const expiresAt = row.expires_at ? new Date(row.expires_at).getTime() : Infinity;
   const refreshWindow = row.via === "x" ? 5 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
@@ -41,13 +51,20 @@ export async function getAccessToken(supabase: SupabaseClient, userId: string, a
       ? await xRefresh(row.refresh_enc ? decrypt(row.refresh_enc) : "")
       : await igRefresh(accessToken);
     accessToken = fresh.accessToken;
+    refreshed = { accessToken, refreshToken: "refreshToken" in fresh ? (fresh.refreshToken as string | null) : null, expiresAt: fresh.expiresAt };
+  }
+  return { accessToken, externalId: row.external_id, username: row.username, platform: row.platform, via: row.via, refreshed };
+}
+
+/** Decrypted, fresh access token for one linked account (refreshes when close to expiry). */
+export async function getAccessToken(supabase: SupabaseClient, userId: string, accountId: string) {
+  const { data: row } = await supabase.from("social_accounts").select("*").eq("user_id", userId).eq("id", accountId).maybeSingle<AccountRow>();
+  if (!row) throw new Error("That account isn't linked any more. Link it again on Linked accounts.");
+  const token = await freshToken(row);
+  if (token.refreshed) {
     await saveAccount(supabase, userId, row.platform, row.via, {
-      externalId: row.external_id, username: row.username, accessToken, pictureUrl: row.picture_url,
-      refreshToken: "refreshToken" in fresh ? (fresh.refreshToken as string | null) : null, expiresAt: fresh.expiresAt,
+      externalId: row.external_id, username: row.username, pictureUrl: row.picture_url, ...token.refreshed,
     });
   }
-  return {
-    accessToken, externalId: row.external_id as string, username: row.username as string,
-    platform: row.platform as SocialPlatform, via: row.via as LinkMethod,
-  };
+  return token;
 }

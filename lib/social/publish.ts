@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { downloadVideo, videoUrl } from "@/lib/storage";
-import { getAccessToken } from "./accounts";
+import { type FreshToken, getAccessToken } from "./accounts";
 import type { LinkMethod, SocialPlatform } from "./config";
 import { type IgGraph, igContainerStatus, igCreateReel, igPublish } from "./instagram";
 import { xMediaStatus, xPost, xUploadVideo } from "./x";
@@ -49,6 +49,41 @@ async function jobAccountId(supabase: SupabaseClient, job: JobRow) {
   return data.id as string;
 }
 
+/**
+ * Starts one post on its platform. Instagram pulls the file into a Reel container; X takes an upload
+ * and is posted straight away when it needs no processing. Returns the platform's reference, plus the
+ * live link when the post is already up.
+ */
+export async function beginPost(supabase: SupabaseClient, acct: FreshToken, videoPath: string, caption: string): Promise<{ ref: string; url?: string }> {
+  if (acct.platform === "instagram") {
+    // Instagram downloads the file itself from a temporary signed link.
+    const link = await videoUrl(supabase, videoPath);
+    if (!link) throw new Error("Couldn't prepare the video file.");
+    return { ref: await igCreateReel(graphOf(acct.via), acct.externalId, acct.accessToken, link, caption) };
+  }
+  const file = await downloadVideo(supabase, videoPath);
+  const up = await xUploadVideo(acct.accessToken, new Uint8Array(await file.arrayBuffer()), mimeFor(videoPath));
+  if (up.processing) return { ref: up.mediaId };
+  const post = await xPost(acct.accessToken, fitForX(caption), up.mediaId, acct.username);
+  return { ref: up.mediaId, url: post.url };
+}
+
+/** Checks a post the platform is still processing and publishes it once ready. Returns the live link, or null while it's still processing. */
+export async function finishPost(acct: FreshToken, ref: string, caption: string, onPublishing?: () => Promise<unknown>): Promise<string | null> {
+  if (acct.platform === "instagram") {
+    const s = await igContainerStatus(graphOf(acct.via), ref, acct.accessToken);
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(s.status || "Instagram couldn't process this video.");
+    if (s.status_code !== "FINISHED") return null;
+    await onPublishing?.();
+    return (await igPublish(graphOf(acct.via), acct.externalId, acct.accessToken, ref)).permalink;
+  }
+  const s = await xMediaStatus(acct.accessToken, ref);
+  if (s.state === "failed") throw new Error(s.error || "X couldn't process this video.");
+  if (s.state !== "succeeded") return null;
+  await onPublishing?.();
+  return (await xPost(acct.accessToken, fitForX(caption), ref, acct.username)).url;
+}
+
 /** Creates one job per chosen account and runs its first step. */
 export async function startPublish(
   supabase: SupabaseClient, userId: string,
@@ -72,22 +107,12 @@ export async function startPublish(
 
     try {
       const acct = await getAccessToken(supabase, userId, account.id);
-      if (acct.platform === "instagram") {
-        // Instagram downloads the file itself from a temporary signed link.
-        const link = await videoUrl(supabase, video.video_path);
-        if (!link) throw new Error("Couldn't prepare the video file.");
-        const containerId = await igCreateReel(graphOf(acct.via), acct.externalId, acct.accessToken, link, input.caption);
-        jobs.push(await update(supabase, job.id, { status: "processing", external_ref: containerId }));
+      const started = await beginPost(supabase, acct, video.video_path, input.caption);
+      if (started.url) {
+        await track(supabase, job, started.url);
+        jobs.push(await update(supabase, job.id, { status: "done", external_ref: started.ref, result_url: started.url }));
       } else {
-        const file = await downloadVideo(supabase, video.video_path);
-        const up = await xUploadVideo(acct.accessToken, new Uint8Array(await file.arrayBuffer()), mimeFor(video.video_path));
-        if (up.processing) {
-          jobs.push(await update(supabase, job.id, { status: "processing", external_ref: up.mediaId }));
-        } else {
-          const post = await xPost(acct.accessToken, fitForX(input.caption), up.mediaId, acct.username);
-          await track(supabase, job, post.url);
-          jobs.push(await update(supabase, job.id, { status: "done", external_ref: up.mediaId, result_url: post.url }));
-        }
+        jobs.push(await update(supabase, job.id, { status: "processing", external_ref: started.ref }));
       }
     } catch (e) {
       jobs.push(await fail(supabase, job.id, e));
@@ -109,22 +134,10 @@ export async function advancePublish(supabase: SupabaseClient, userId: string, j
 
   try {
     const acct = await getAccessToken(supabase, userId, await jobAccountId(supabase, job));
-    if (job.platform === "instagram") {
-      const s = await igContainerStatus(graphOf(acct.via), job.external_ref, acct.accessToken);
-      if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(s.status || "Instagram couldn't process this video.");
-      if (s.status_code !== "FINISHED") return job;
-      await update(supabase, job.id, { status: "publishing" });
-      const res = await igPublish(graphOf(acct.via), acct.externalId, acct.accessToken, job.external_ref);
-      await track(supabase, job, res.permalink);
-      return update(supabase, job.id, { status: "done", result_url: res.permalink });
-    }
-    const s = await xMediaStatus(acct.accessToken, job.external_ref);
-    if (s.state === "failed") throw new Error(s.error || "X couldn't process this video.");
-    if (s.state !== "succeeded") return job;
-    await update(supabase, job.id, { status: "publishing" });
-    const post = await xPost(acct.accessToken, fitForX(job.caption), job.external_ref, acct.username);
-    await track(supabase, job, post.url);
-    return update(supabase, job.id, { status: "done", result_url: post.url });
+    const url = await finishPost(acct, job.external_ref, job.caption, () => update(supabase, job.id, { status: "publishing" }));
+    if (!url) return job;
+    await track(supabase, job, url);
+    return update(supabase, job.id, { status: "done", result_url: url });
   } catch (e) {
     return fail(supabase, job.id, e);
   }

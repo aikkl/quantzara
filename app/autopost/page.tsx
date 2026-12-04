@@ -1,0 +1,72 @@
+import Header from "@/components/Header";
+import { listLinked } from "@/lib/social/accounts";
+import { requireStyle } from "@/lib/supabase/server";
+import { AutoPostForm } from "./AutoPostForm";
+import "../accounts/accounts.css";
+import "./autopost.css";
+
+type Schedule = { enabled: boolean; gap_hours: number; account_ids: string[]; next_run_at: string | null; last_run_at: string | null; last_result: string };
+type Job = { id: string; platform: string; status: string; result_url: string | null; error: string | null; created_at: string; videos: { title: string } | null };
+
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC" : "—");
+
+// Auto post: every N hours, a random unclaimed video in the distributor's style is claimed and posted to the accounts they pick.
+export default async function AutoPostPage() {
+  const { supabase, user, profile } = await requireStyle();
+  const [accounts, { data: schedule }, { data: jobs }, { count: left }] = await Promise.all([
+    listLinked(supabase, user.id),
+    supabase.from("auto_posters").select("*").eq("user_id", user.id).maybeSingle<Schedule>(),
+    supabase.from("publish_jobs").select("id, platform, status, result_url, error, created_at, videos(title)")
+      .eq("user_id", user.id).eq("auto", true).order("created_at", { ascending: false }).limit(15),
+    supabase.rpc("auto_post_unclaimed_count").then((r) => ({ count: (r.data as number | null) ?? null })),
+  ]);
+  const on = !!schedule?.enabled;
+
+  return (
+    <>
+      <Header active="autopost" />
+      <main className="container" style={{ paddingTop: 36, paddingBottom: 48, maxWidth: 900 }}>
+        <p className="eyebrow">Auto post</p>
+        <h1 style={{ fontSize: "clamp(1.8rem, 3.4vw, 2.6rem)" }}>Posts itself, every few hours</h1>
+        <p className="section-blurb">
+          Pick the gap and the accounts. Every gap, QuantZara picks a random video nobody has claimed in your style
+          ({profile.content_style ?? "all styles"}), claims it for you and posts it to those accounts. Claimed videos are never posted.
+        </p>
+
+        <div className="stats">
+          <div className="panel stat"><span className="muted small">Status</span><b>{on ? "On" : "Off"}</b></div>
+          <div className="panel stat"><span className="muted small">Next post</span><b style={{ fontSize: "1rem" }}>{on ? when(schedule?.next_run_at ?? null) : "—"}</b></div>
+          <div className="panel stat"><span className="muted small">Unclaimed videos left</span><b>{left ?? "—"}</b></div>
+        </div>
+
+        {schedule?.last_result && (
+          <div className="panel ap-status">
+            <span className="muted small">Latest</span>
+            <span>{schedule.last_result}</span>
+            {schedule.last_run_at && <span className="muted small">Last picked a video {when(schedule.last_run_at)}</span>}
+          </div>
+        )}
+
+        <AutoPostForm accounts={accounts} enabled={on} gapHours={schedule?.gap_hours ?? 5}
+          accountIds={schedule?.account_ids?.length ? schedule.account_ids : accounts.map((a) => a.id)} />
+
+        <section className="row" aria-labelledby="ap-recent">
+          <div className="row-head"><h2 id="ap-recent">Recent auto posts</h2></div>
+          {!jobs?.length ? <p className="empty">Nothing posted yet. Turn it on and the first post goes out within a few minutes.</p> : (
+            <ul className="ap-jobs">
+              {(jobs as unknown as Job[]).map((j) => (
+                <li key={j.id}>
+                  <span className="ap-title">{j.videos?.title ?? "Video"}</span>
+                  <span className="muted small">{j.platform === "x" ? "X" : "Instagram"} · {when(j.created_at)}</span>
+                  {j.status === "done" && j.result_url ? <a className="badge green" href={j.result_url} target="_blank" rel="noreferrer">Posted</a>
+                    : j.status === "error" ? <span className="badge red" title={j.error ?? ""}>Failed</span>
+                    : <span className="badge amber">Posting…</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}

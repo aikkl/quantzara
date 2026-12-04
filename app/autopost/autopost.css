@@ -1,0 +1,13 @@
+.ap-form { padding: 20px; display: grid; gap: 18px; margin-top: 20px; }
+.ap-gap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ap-gap .input { width: 96px; }
+.ap-accounts { border: 0; padding: 0; margin: 0; }
+.ap-accounts legend { font-size: .82rem; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.ap-acct { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-3); cursor: pointer; border: 1px solid transparent; }
+.ap-acct.on { border-color: var(--accent-line); }
+.ap-acct input { accent-color: var(--accent); }
+.ap-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+.ap-status { padding: 16px 20px; margin-top: 20px; display: grid; gap: 6px; }
+.ap-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ap-jobs li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-3); font-size: .9rem; }
+.ap-jobs .ap-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
