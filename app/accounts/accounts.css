@@ -18,11 +18,13 @@
 .link-btn { width: 100%; padding: 13px 18px; font-size: .95rem; white-space: normal; text-align: center; }
 .linked-as { color: var(--green); font-weight: 600; }
 .linked-as strong { color: var(--text); }
-.acct-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 340px; overflow-y: auto; }
+.acct-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 340px; overflow-y: auto; overflow-x: hidden; }
 .acct-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-3); }
 .acct-pic { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; overflow: hidden; background: var(--sunk); font-weight: 700; font-size: .8rem; color: var(--text-2); }
 .acct-pic img { width: 100%; height: 100%; object-fit: cover; }
 .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .9rem; }
 .acct-name small { font-weight: 400; }
-.acct-assign { width: auto; max-width: 140px; padding: 5px 8px; font-size: .8rem; flex-shrink: 0; }
+.acct-list li:has(.acct-assign) { flex-wrap: wrap; }
+.acct-list li:has(.acct-assign) .acct-name { flex: 1 1 110px; }
+.acct-assign { width: auto; max-width: 150px; min-width: 0; padding: 5px 8px; font-size: .8rem; flex: 0 1 auto; margin-left: auto; }
 .acct-assign.on { border-color: var(--accent-soft, #a78bfa); color: var(--text); }
