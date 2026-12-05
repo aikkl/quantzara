@@ -13,7 +13,7 @@ import { beginPost, finishPost, type PostKind } from "./publish";
 export type CaptionStyle = "full" | "caption" | "tags" | "random";
 type DueRun = {
   user_id: string; claim_id: string; caption_style: CaptionStyle;
-  video: { id: string; title: string; caption: string; hashtags: string[] | null; category: Category; video_path: string };
+  video: { id: string; title: string; caption: string; hashtags: string | string[] | null; category: Category; video_path: string };
   jobs: { job_id: string; kind: PostKind; share_to_feed: boolean; account: AccountRow }[] | null;
 };
 type ProcessingJob = { job_id: string; external_ref: string; caption: string; kind: PostKind; account: AccountRow };
@@ -27,7 +27,10 @@ export class BadSecret extends Error {}
 
 /** full: caption + the video's hashtags · caption: caption only · tags: hashtags only · random: caption + 5 random style hashtags. */
 const captionFor = (v: DueRun["video"], style: CaptionStyle) => {
-  const own = v.hashtags?.length ? v.hashtags.slice(0, 5) : defaultHashtags(v.category);
+  // videos.hashtags is stored as text ("#a #b, #c"); older rows may be arrays.
+  const list = (Array.isArray(v.hashtags) ? v.hashtags : String(v.hashtags ?? "").split(/[\s,]+/))
+    .map((t) => t.trim()).filter(Boolean).map((t) => (t.startsWith("#") ? t : `#${t}`));
+  const own = list.length ? list.slice(0, 5) : defaultHashtags(v.category);
   const tags = style === "caption" ? [] : style === "random" ? randomHashtags(v.category, own) : own;
   const text = style === "tags" ? "" : v.caption?.trim();
   return [text, tags.join(" ")].filter(Boolean).join("\n\n").slice(0, 2200);
@@ -97,7 +100,13 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
     ...await rpc<DueRun[]>("auto_post_queue_due", { p_limit: 5 }),
   ];
   for (const run of runs) {
-    const caption = captionFor(run.video, run.caption_style ?? "full");
+    let caption: string;
+    try { caption = captionFor(run.video, run.caption_style ?? "full"); }
+    catch (e) {
+      // Never leave a run's jobs stuck at "uploading".
+      for (const job of run.jobs ?? []) { await updateJob(job.job_id, { status: "error", error: message(e) }).catch(() => {}); failed++; }
+      continue;
+    }
     for (const job of run.jobs ?? []) {
       try {
         const acct = await tokenFor(job.account);
