@@ -2,11 +2,15 @@ import Header from "@/components/Header";
 import { type LinkedAccount, listLinked } from "@/lib/social/accounts";
 import { configuredMethods } from "@/lib/social/config";
 import { requireApproved } from "@/lib/supabase/server";
+import { AccountPic } from "./AccountPic";
 import { AssignSelect } from "./AssignSelect";
 import { UnlinkButton } from "./UnlinkButton";
 import "./accounts.css";
 
-function Logo({ id }: { id: "instagram" | "facebook" | "x" }) {
+function Logo({ id }: { id: "instagram" | "facebook" | "x" | "tiktok" }) {
+  if (id === "tiktok") {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" /></svg>;
+  }
   if (id === "facebook") {
     return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.6-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21h3Z" /></svg>;
   }
@@ -23,9 +27,7 @@ function AccountList({ accounts }: { accounts: LinkedAccount[] }) {
     <ul className="acct-list">
       {accounts.map((a) => (
         <li key={a.id}>
-          <span className="acct-pic" aria-hidden="true">
-            {a.picture_url ? <img src={a.picture_url} alt="" referrerPolicy="no-referrer" /> : a.username.charAt(0).toUpperCase()}
-          </span>
+          <AccountPic url={a.picture_url} name={a.username} />
           <span className="acct-name">@{a.username}</span>
           <AssignSelect accountId={a.id} label={`@${a.username}`} value={a.category} />
           <UnlinkButton accountId={a.id} label={`@${a.username}`} />
@@ -43,6 +45,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const igDirect = linked.filter((l) => l.platform === "instagram" && l.via !== "facebook");
   const igViaFb = linked.filter((l) => l.platform === "instagram" && l.via === "facebook");
   const x = linked.filter((l) => l.platform === "x");
+  const tiktok = linked.filter((l) => l.platform === "tiktok");
   const n = Number(count) || 0;
 
   return (
@@ -62,7 +65,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
 
         {justLinked && (
           <p className="form-msg ok" style={{ marginTop: 18 }} role="status">
-            ✓ {justLinked === "x" ? "X account linked." : n > 1 ? `${n} Instagram accounts linked.` : "Instagram linked."} You can now post straight from any video.
+            ✓ {justLinked === "x" ? "X account linked." : justLinked === "tiktok" ? "TikTok account linked." : n > 1 ? `${n} Instagram accounts linked.` : "Instagram linked."} You can now post straight from any video.
           </p>
         )}
         {error && <p className="form-msg error" style={{ marginTop: 18 }} role="status">{error}</p>}
@@ -148,6 +151,36 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
             {x.length > 0 && <p className="muted small" style={{ margin: 0 }}>To add another X account, switch to it on x.com first, then tap the button.</p>}
             {ready.x ? (
               <a className={`btn ${x.length ? "btn-ghost" : "btn-cta"} link-btn`} href="/api/connect/x">{x.length ? "Link another X account" : "Link X"}</a>
+            ) : (
+              <button className="btn btn-ghost link-btn" disabled>Coming soon</button>
+            )}
+          </section>
+
+          <section className={`link-card tiktok ${tiktok.length ? "is-linked" : ""}`} aria-labelledby="lk-tt">
+            <div className="link-top">
+              <span className="link-logo"><Logo id="tiktok" /></span>
+              <div>
+                <h2 id="lk-tt">TikTok</h2>
+                <p className="muted small">Posts videos to your profile</p>
+              </div>
+              <span className={`badge ${tiktok.length ? "green" : ""}`} style={{ marginLeft: "auto" }}>{tiktok.length ? `${tiktok.length} linked` : "Not linked"}</span>
+            </div>
+
+            <AccountList accounts={tiktok} />
+
+            {!tiktok.length && (
+              <ol className="link-steps">
+                <li>Tap Link TikTok below.</li>
+                <li>Log in to TikTok if asked, then tap Continue to let QuantZara post for you.</li>
+                <li>On each video you choose who can see the post, and whether to allow comments, Duet and Stitch.</li>
+              </ol>
+            )}
+            <p className="muted small" style={{ margin: 0 }}>
+              Until TikTok approves QuantZara, posts can only go up as Only me, and your TikTok account must be set to private
+              (TikTok → Settings → Privacy).{tiktok.length > 0 && " To add another account, switch to it on tiktok.com first, then tap the button."}
+            </p>
+            {ready.tiktok ? (
+              <a className={`btn ${tiktok.length ? "btn-ghost" : "btn-cta"} link-btn`} href="/api/connect/tiktok">{tiktok.length ? "Link another TikTok account" : "Link TikTok"}</a>
             ) : (
               <button className="btn btn-ghost link-btn" disabled>Coming soon</button>
             )}

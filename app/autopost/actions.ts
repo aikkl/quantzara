@@ -13,6 +13,15 @@ export type AutoPostSettings = {
   hoursStart: number | null; hoursEnd: number | null; timezone: string; jitterMinutes: number;
 };
 
+/** TikTok has every post confirmed by hand, so TikTok accounts are left out of auto posting. */
+async function withoutTikTok(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  const clean = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 50);
+  if (!clean.length) return clean;
+  const { data } = await supabase.from("social_accounts").select("id").in("id", clean).eq("platform", "tiktok");
+  const tiktok = new Set((data ?? []).map((r) => r.id as string));
+  return clean.filter((id) => !tiktok.has(id));
+}
+
 const hour = (h: number | null) => (h === null || !Number.isInteger(h) || h < 0 || h > 23 ? null : h);
 
 /** Turns the auto poster on/off or changes its options (timing is decided in the database). */
@@ -22,7 +31,7 @@ export async function saveAutoPoster(enabled: boolean, s: AutoPostSettings): Pro
   const { error } = await supabase.rpc("save_auto_poster", {
     p_enabled: enabled,
     p_gap_hours: Math.round(s.gapHours),
-    p_account_ids: s.accountIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 50),
+    p_account_ids: await withoutTikTok(supabase, s.accountIds),
     p_ig_kinds: s.igKinds.filter((k) => k === "reel" || k === "story"),
     p_share_to_feed: s.shareToFeed,
     p_caption_style: s.captionStyle,
@@ -50,7 +59,7 @@ export async function scheduleVideos(category: Category, items: { videoId: strin
   if (!clean.length) return { error: "Pick at least one video." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("auto_post_schedule", {
-    p_category: category, p_items: clean, p_account_ids: accountIds.filter((id) => UUID.test(id)).slice(0, 50),
+    p_category: category, p_items: clean, p_account_ids: await withoutTikTok(supabase, accountIds),
     p_ig_kinds: o.igKinds.filter((k) => k === "reel" || k === "story"), p_share_to_feed: o.shareToFeed, p_caption_style: o.captionStyle,
   });
   if (error) return { error: error.message };

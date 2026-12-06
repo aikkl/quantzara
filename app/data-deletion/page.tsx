@@ -6,13 +6,17 @@ export const metadata: Metadata = { title: "Delete your data · QuantZara" };
 export default function DataDeletionPage() {
   return (
     <LegalPage title="Delete your data">
-      <h2>Remove a linked Instagram, Facebook or X account</h2>
+      <h2>Remove a linked Instagram, Facebook, X or TikTok account</h2>
       <ol>
         <li>Log in to QuantZara and open <a href="/accounts">Linked accounts</a>.</li>
-        <li>Press <strong>Unlink</strong> next to the account. Its access token and details are deleted immediately.</li>
         <li>
-          Optionally, also remove QuantZara on the platform: Instagram → Settings → Apps and websites, or Facebook → Settings →
-          Business integrations. That stops all access from their side too.
+          Press <strong>Unlink</strong> next to the account. Its access token and details (for TikTok: your open ID, display name and
+          profile picture) are deleted immediately. For TikTok we also ask TikTok to revoke QuantZara&apos;s access.
+        </li>
+        <li>
+          Optionally, also remove QuantZara on the platform: Instagram → Settings → Apps and websites, Facebook → Settings →
+          Business integrations, or TikTok → Settings and privacy → Security &amp; permissions → Manage app permissions. That stops all
+          access from their side too.
         </li>
       </ol>
 

@@ -7,13 +7,13 @@ import AddPostForm from "@/components/AddPostForm";
 import PostedCheck from "@/components/PostedCheck";
 import PublishPanel from "@/components/PublishPanel";
 
-type Linked = { id: string; platform: "instagram" | "x"; username: string };
+type Linked = { id: string; platform: "instagram" | "x" | "tiktok"; username: string };
 
 // One place to post a video: claim it, then either let us post it ("Post for me") or
 // download and post it yourself, then the link is tracked.
-export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, downloadUrl, linked, defaultCaption, postCount }: {
+export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, downloadUrl, linked, defaultCaption, postCount, durationSec }: {
   videoId: string; claimId: string | null; downloadedAt: string | null; postedAt: string | null; downloadUrl: string | null;
-  linked: Linked[]; defaultCaption: string; postCount: number;
+  linked: Linked[]; defaultCaption: string; postCount: number; durationSec?: number | null;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
           )}
 
           {mode === "auto" && linked.length > 0 ? (
-            <PublishPanel embedded claimId={claimId} videoId={videoId} defaultCaption={defaultCaption} linked={linked} />
+            <PublishPanel embedded claimId={claimId} videoId={videoId} defaultCaption={defaultCaption} linked={linked} durationSec={durationSec} />
           ) : (
             <ol className="how-list">
               <li className={downloaded ? "done" : ""}>
@@ -92,7 +92,7 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
           )}
 
           {linked.length === 0 && (
-            <p className="muted small">Want it in one tap? <Link href="/accounts" style={{ color: "var(--accent-soft)" }}>Link Instagram or X</Link> and we&apos;ll post it for you.</p>
+            <p className="muted small">Want it in one tap? <Link href="/accounts" style={{ color: "var(--accent-soft)" }}>Link Instagram, X or TikTok</Link> and we&apos;ll post it for you.</p>
           )}
         </>
       )}

@@ -4,13 +4,20 @@ import { downloadVideo, videoUrl } from "@/lib/storage";
 import { type FreshToken, getAccessToken } from "./accounts";
 import type { LinkMethod, SocialPlatform } from "./config";
 import { type IgGraph, igContainerStatus, igCreateMedia, igPublish } from "./instagram";
+import { type TikTokPostSettings, tiktokCreatorInfo, tiktokPostStatus, tiktokPostUrl, tiktokStartPost } from "./tiktok";
 import { xMediaStatus, xPost, xUploadVideo } from "./x";
 
 export type JobStatus = "uploading" | "processing" | "publishing" | "done" | "error";
-/** Instagram posts as a Reel or a Story; X always gets a normal post. */
+/** Instagram posts as a Reel or a Story; X and TikTok always get a normal post. */
 export type PostKind = "reel" | "story" | "post";
 export type IgKind = "reel" | "story";
-export type PostOptions = { kind: PostKind; shareToFeed: boolean };
+export type PostOptions = {
+  kind: PostKind; shareToFeed: boolean;
+  /** TikTok only: what the creator chose for this post (visibility, comments, Duet, Stitch, disclosure). */
+  tiktok?: TikTokPostSettings;
+  /** The video's length, checked against what the TikTok account may post. */
+  durationSec?: number | null;
+};
 export type PublishJob = {
   id: string; platform: SocialPlatform; account_id: string | null; kind: PostKind; status: JobStatus; result_url: string | null; error: string | null;
 };
@@ -55,8 +62,8 @@ async function jobAccountId(supabase: SupabaseClient, job: JobRow) {
 
 /**
  * Starts one post on its platform. Instagram pulls the file into a Reel or Story container; X takes an
- * upload and is posted straight away when it needs no processing. Returns the platform's reference, plus
- * the live link when the post is already up.
+ * upload and is posted straight away when it needs no processing; TikTok takes an upload and posts it
+ * itself once processed. Returns the platform's reference, plus the live link when the post is already up.
  */
 export async function beginPost(
   supabase: SupabaseClient, acct: FreshToken, videoPath: string, caption: string, opts: PostOptions = { kind: "reel", shareToFeed: true },
@@ -67,6 +74,13 @@ export async function beginPost(
     if (!link) throw new Error("Couldn't prepare the video file.");
     const kind = opts.kind === "story" ? "story" : "reel";
     return { ref: await igCreateMedia(graphOf(acct.via), acct.externalId, acct.accessToken, link, caption, { kind, shareToFeed: opts.shareToFeed }) };
+  }
+  if (acct.platform === "tiktok") {
+    // TikTok requires the creator to choose the visibility and interactions for every post themself.
+    if (!opts.tiktok) throw new Error("TikTok needs you to choose who can see each post. Post it from the video's page.");
+    const file = await downloadVideo(supabase, videoPath);
+    const video = new Uint8Array(await file.arrayBuffer());
+    return { ref: await tiktokStartPost(acct.accessToken, video, mimeFor(videoPath), caption, opts.tiktok, opts.durationSec) };
   }
   const file = await downloadVideo(supabase, videoPath);
   const up = await xUploadVideo(acct.accessToken, new Uint8Array(await file.arrayBuffer()), mimeFor(videoPath));
@@ -89,6 +103,14 @@ export async function finishPost(
       ? `https://www.instagram.com/stories/${acct.username}/${out.mediaId}/`
       : `https://www.instagram.com/${acct.username}/`);
   }
+  if (acct.platform === "tiktok") {
+    const s = await tiktokPostStatus(acct.accessToken, ref);
+    if (s.state === "failed") throw new Error(s.error);
+    if (s.state !== "done") return null;
+    // The stored name can be a display name when TikTok gave no @handle at linking; the link needs the handle.
+    const handle = (await tiktokCreatorInfo(acct.accessToken).catch(() => null))?.username || acct.username;
+    return tiktokPostUrl(handle, s.postId);
+  }
   const s = await xMediaStatus(acct.accessToken, ref);
   if (s.state === "failed") throw new Error(s.error || "X couldn't process this video.");
   if (s.state !== "succeeded") return null;
@@ -96,9 +118,9 @@ export async function finishPost(
   return (await xPost(acct.accessToken, fitForX(caption), ref, acct.username)).url;
 }
 
-/** The jobs one account gets: X one normal post; Instagram one per chosen kind (Reel, Story). */
+/** The jobs one account gets: X and TikTok one normal post; Instagram one per chosen kind (Reel, Story). */
 export function kindsFor(platform: SocialPlatform, igKinds: IgKind[]): PostKind[] {
-  if (platform === "x") return ["post"];
+  if (platform !== "instagram") return ["post"];
   const kinds = igKinds.filter((k) => k === "reel" || k === "story");
   return kinds.length ? [...new Set(kinds)] : ["reel"];
 }
@@ -106,18 +128,23 @@ export function kindsFor(platform: SocialPlatform, igKinds: IgKind[]): PostKind[
 /** Creates one job per chosen account (and per Instagram kind) and runs its first step. */
 export async function startPublish(
   supabase: SupabaseClient, userId: string,
-  input: { claimId: string; videoId: string; accountIds: string[]; caption: string; igKinds?: IgKind[]; shareToFeed?: boolean },
+  input: {
+    claimId: string; videoId: string; accountIds: string[]; caption: string; igKinds?: IgKind[]; shareToFeed?: boolean;
+    /** Post settings for each chosen TikTok account, by account id. */
+    tiktok?: Record<string, TikTokPostSettings>;
+  },
 ): Promise<PublishJob[]> {
   const { data: claim } = await supabase.from("claims").select("id, video_id")
     .eq("id", input.claimId).eq("distributor_id", userId).maybeSingle();
   if (!claim || claim.video_id !== input.videoId) throw new Error("Claim this video first.");
-  const { data: video } = await supabase.from("videos").select("video_path, category").eq("id", input.videoId).single();
+  const { data: video } = await supabase.from("videos").select("video_path, category, duration_seconds").eq("id", input.videoId).single();
   if (!video) throw new Error("Video not found.");
 
   // Accounts assigned to another catalog can't post this video.
   const { data: accounts } = await supabase.from("social_accounts").select("id, platform").eq("user_id", userId).in("id", input.accountIds)
     .or(`category.is.null,category.eq.${video.category}`);
   if (!accounts?.length) throw new Error("Pick at least one account linked to this catalog.");
+  if (accounts.some((a) => a.platform === "tiktok" && !input.tiktok?.[a.id])) throw new Error("Choose who can see your TikTok post first.");
   const shareToFeed = input.shareToFeed !== false;
 
   const jobs: PublishJob[] = [];
@@ -131,7 +158,9 @@ export async function startPublish(
 
       try {
         const acct = await getAccessToken(supabase, userId, account.id);
-        const started = await beginPost(supabase, acct, video.video_path, input.caption, { kind, shareToFeed });
+        const started = await beginPost(supabase, acct, video.video_path, input.caption, {
+          kind, shareToFeed, tiktok: input.tiktok?.[account.id], durationSec: video.duration_seconds,
+        });
         if (started.url) {
           await track(supabase, job, started.url);
           jobs.push(await update(supabase, job.id, { status: "done", external_ref: started.ref, result_url: started.url }));

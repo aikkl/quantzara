@@ -3,7 +3,7 @@ import Header from "@/components/Header";
 
 /** Where privacy and deletion requests go (set NEXT_PUBLIC_CONTACT_EMAIL in Vercel). */
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "";
-export const UPDATED = "December 1, 2026";
+export const UPDATED = "December 6, 2026";
 
 export function Contact() {
   return CONTACT_EMAIL

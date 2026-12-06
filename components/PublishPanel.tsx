@@ -2,32 +2,38 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import PostedCheck from "./PostedCheck";
+import TikTokPostOptions, { type TikTokChoice } from "./TikTokPostOptions";
 
-type Platform = "instagram" | "x";
+type Platform = "instagram" | "x" | "tiktok";
 type Account = { id: string; platform: Platform; username: string };
 type Kind = "reel" | "story" | "post";
 type Job = { id: string; platform: Platform; account_id: string | null; kind?: Kind; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
 
-const NAMES: Record<Platform, string> = { instagram: "Instagram", x: "X" };
+const NAMES: Record<Platform, string> = { instagram: "Instagram", x: "X", tiktok: "TikTok" };
 const KIND_NAMES: Record<Kind, string> = { reel: "Reel", story: "Story", post: "Post" };
 const STATUS: Record<Job["status"], string> = {
   uploading: "Uploading…", processing: "Processing video…", publishing: "Publishing…", done: "Posted", error: "Failed",
 };
 
-export default function PublishPanel({ claimId, videoId, linked, defaultCaption, embedded = false }: {
+export default function PublishPanel({ claimId, videoId, linked, defaultCaption, durationSec, embedded = false }: {
   claimId: string; videoId: string; linked: Account[]; defaultCaption: string;
+  /** The video's length in seconds, checked against what a TikTok account may post. */
+  durationSec?: number | null;
   /** Inside another panel: no box or heading of its own. */
   embedded?: boolean;
 }) {
   const router = useRouter();
   // Start with one account per platform; with many accounts, tap the others to add them.
+  // TikTok is never picked for you: its creator chooses it, and its settings, for each post.
   const [selected, setSelected] = useState<string[]>(() =>
     (["instagram", "x"] as Platform[]).map((p) => linked.find((l) => l.platform === p)?.id).filter((id): id is string => !!id));
   const [caption, setCaption] = useState(defaultCaption);
   const [igKinds, setIgKinds] = useState<("reel" | "story")[]>(["reel"]);
   const [shareToFeed, setShareToFeed] = useState(true);
+  const [tiktok, setTiktok] = useState<Record<string, TikTokChoice>>({});
+  const onTikTok = useCallback((id: string, choice: TikTokChoice) => setTiktok((all) => ({ ...all, [id]: choice })), []);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +57,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     return (
       <div className="publish-empty">
         <span>Post this video in one tap.</span>
-        <Link className="btn btn-ghost btn-sm" href="/accounts">Link Instagram or X →</Link>
+        <Link className="btn btn-ghost btn-sm" href="/accounts">Link Instagram, X or TikTok →</Link>
       </div>
     );
   }
@@ -61,7 +67,10 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     setError(null);
     const r = await fetch("/api/publish", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claimId, videoId, accountIds: selected, caption, igKinds, shareToFeed }),
+      body: JSON.stringify({
+        claimId, videoId, accountIds: selected, caption, igKinds, shareToFeed,
+        tiktok: Object.fromEntries(ttPicked.map((l) => [l.id, tiktok[l.id]?.settings])),
+      }),
     }).then((x) => x.json()).catch(() => ({ error: "Network error. Try again." }));
     setBusy(false);
     if (r.error) return setError(r.error);
@@ -70,7 +79,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
 
   function label(accountId: string) {
     const a = linked.find((l) => l.id === accountId);
-    return a ? `${a.platform === "x" ? "X" : "Instagram"} @${a.username}` : "account";
+    return a ? `${NAMES[a.platform]} @${a.username}` : "account";
   }
 
   const igPicked = linked.some((l) => l.platform === "instagram" && selected.includes(l.id));
@@ -78,7 +87,11 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     const next = ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k];
     return next.length ? next : ks;
   });
-  const needsCaption = selected.some((id) => linked.find((l) => l.id === id)?.platform === "x") || igKinds.includes("reel");
+  // TikTok: each chosen account needs its own settings picked before anything is sent.
+  const ttPicked = linked.filter((l) => l.platform === "tiktok" && selected.includes(l.id));
+  const ttWaiting = ttPicked.find((l) => !tiktok[l.id]?.settings);
+  const ttBlocked = ttWaiting ? tiktok[ttWaiting.id]?.blocked ?? "Checking your TikTok account…" : null;
+  const needsCaption = selected.some((id) => linked.find((l) => l.id === id)?.platform === "x") || (igPicked && igKinds.includes("reel"));
   const postCount = selected.reduce((n, id) => n + (linked.find((l) => l.id === id)?.platform === "instagram" ? igKinds.length : 1), 0);
   const running = jobs.length > 0 && jobs.some((j) => j.status !== "done" && j.status !== "error");
   const allDone = jobs.length > 0 && jobs.every((j) => j.status === "done");
@@ -141,8 +154,9 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
               <span className="muted small">X allows 280 characters, so it'll be shortened there.</span>
             )}
           </div>
+          {ttPicked.map((l) => <TikTokPostOptions key={l.id} accountId={l.id} name={l.username} durationSec={durationSec} onChange={onTikTok} />)}
           {error && <p className="form-msg error" role="status">{error}</p>}
-          <button className="btn btn-cta" disabled={busy || !selected.length || (needsCaption && !caption.trim())} onClick={submit}>
+          <button className="btn btn-cta" disabled={busy || !selected.length || (needsCaption && !caption.trim()) || !!ttBlocked} title={ttBlocked ?? undefined} onClick={submit}>
             {busy ? "Starting…" : selected.length
               ? postCount > selected.length ? `Post now (${postCount} posts)` : `Post now to ${selected.length === 1 ? label(selected[0]) : `${selected.length} accounts`}`
               : "Pick where to post"}
@@ -164,6 +178,9 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
         </ul>
       )}
       {running && <p className="muted small">Platforms take up to a few minutes to process video. You can leave this page open.</p>}
+      {jobs.some((j) => j.platform === "tiktok" && j.status !== "error") && (
+        <p className="muted small">On TikTok it may take a few minutes for the video to process and be visible on your profile.</p>
+      )}
       {allDone && <PostedCheck label="Posted! Your links were added to My posts." />}
       {jobs.length > 0 && !running && !allDone && (
         <button className="btn btn-ghost btn-sm" onClick={() => setJobs([])}>Try again</button>

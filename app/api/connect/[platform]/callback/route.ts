@@ -4,12 +4,13 @@ import { type LinkMethod, platformOf } from "@/lib/social/config";
 import { decrypt } from "@/lib/social/crypto";
 import { fbExchangeCode } from "@/lib/social/facebook";
 import { igExchangeCode } from "@/lib/social/instagram";
+import { tiktokExchangeCode } from "@/lib/social/tiktok";
 import { xExchangeCode } from "@/lib/social/x";
 import { createClient } from "@/lib/supabase/server";
 
-const METHODS: LinkMethod[] = ["instagram", "facebook", "x"];
+const METHODS: LinkMethod[] = ["instagram", "facebook", "x", "tiktok"];
 
-// Instagram / Facebook / X send the user back here after they approve QuantZara.
+// Instagram / Facebook / X / TikTok send the user back here after they approve QuantZara.
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
   const method = (await params).platform as LinkMethod;
   const url = new URL(request.url);
@@ -45,7 +46,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       for (const a of accounts) await saveAccount(supabase, user.id, "instagram", "facebook", { ...a, expiresAt: null });
       return back(`linked=instagram&count=${accounts.length}`);
     }
-    const acct = method === "x" ? await xExchangeCode(code, saved.verifier) : await igExchangeCode(code.replace(/#_$/, ""));
+    const acct = method === "x" ? await xExchangeCode(code, saved.verifier)
+      : method === "tiktok" ? await tiktokExchangeCode(code)
+      : await igExchangeCode(code.replace(/#_$/, ""));
     await saveAccount(supabase, user.id, platformOf(method), method, acct);
     return back(`linked=${method}`);
   } catch (e) {

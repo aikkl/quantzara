@@ -46,7 +46,8 @@ export default async function AutoPostPage({ searchParams }: { searchParams: Pro
       .eq("user_id", user.id).eq("auto", true).eq("videos.category", category).order("created_at", { ascending: false }).limit(15),
     supabase.rpc("auto_post_unclaimed_count", { p_category: category }).then((r) => ({ count: (r.data as number | null) ?? null })),
   ]);
-  const accounts = forCatalog(linked, category);
+  // TikTok has every post confirmed by hand (visibility, comments, consent), so its accounts never auto post.
+  const accounts = forCatalog(linked, category).filter((a) => a.platform !== "tiktok");
 
   // Schedule mode: the unclaimed videos and this catalog's scheduled posts (waiting ones, then the last 30 sent).
   let videos: PickVideo[] = [], queue: QueueItem[] = [];

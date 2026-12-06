@@ -4,6 +4,7 @@ import type { Category } from "@/lib/types";
 import type { LinkMethod, SocialPlatform } from "./config";
 import { decrypt, encrypt } from "./crypto";
 import { igRefresh } from "./instagram";
+import { tiktokRefresh, tiktokRevoke } from "./tiktok";
 import { xRefresh } from "./x";
 
 /** category: the catalog the account is assigned to (it then only shows and posts there); null shows everywhere. */
@@ -50,13 +51,14 @@ export type FreshToken = {
 export async function freshToken(row: AccountRow): Promise<FreshToken> {
   let accessToken = decrypt(row.token_enc);
   let refreshed: FreshToken["refreshed"] = null;
-  // Facebook Page tokens don't expire. X tokens last ~2h; Instagram Login tokens ~60 days (refresh under 7 days left).
+  // Facebook Page tokens don't expire. X tokens last ~2h and TikTok tokens a day; Instagram Login tokens ~60 days (refresh under 7 days left).
   const expiresAt = row.expires_at ? new Date(row.expires_at).getTime() : Infinity;
-  const refreshWindow = row.via === "x" ? 5 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+  const refreshWindow = row.via === "x" ? 5 * 60 * 1000 : row.via === "tiktok" ? 10 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
 
   if (row.via !== "facebook" && expiresAt - Date.now() < refreshWindow) {
-    const fresh = row.via === "x"
-      ? await xRefresh(row.refresh_enc ? decrypt(row.refresh_enc) : "")
+    const stored = row.refresh_enc ? decrypt(row.refresh_enc) : "";
+    const fresh = row.via === "x" ? await xRefresh(stored)
+      : row.via === "tiktok" ? await tiktokRefresh(stored)
       : await igRefresh(accessToken);
     accessToken = fresh.accessToken;
     refreshed = { accessToken, refreshToken: "refreshToken" in fresh ? (fresh.refreshToken as string | null) : null, expiresAt: fresh.expiresAt };
@@ -75,4 +77,11 @@ export async function getAccessToken(supabase: SupabaseClient, userId: string, a
     });
   }
   return token;
+}
+
+/** Before unlinking: also removes QuantZara on the platform's side where the platform offers it (TikTok). Never blocks the unlink. */
+export async function revokeAtPlatform(supabase: SupabaseClient, userId: string, accountId: string) {
+  const { data: row } = await supabase.from("social_accounts").select("*").eq("user_id", userId).eq("id", accountId).maybeSingle<AccountRow>();
+  if (row?.platform !== "tiktok") return;
+  await freshToken(row).then((t) => tiktokRevoke(t.accessToken)).catch(() => {});
 }

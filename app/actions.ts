@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { revokeAtPlatform } from "@/lib/social/accounts";
 import { SITE_URL } from "@/lib/social/config";
 import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
 import { buildClaudePrompt, type ChatRequest } from "@/lib/claude-chat";
@@ -211,6 +212,7 @@ export async function deleteVideo(videoId: string): Promise<ActionResult> {
 
 export async function unlinkAccount(accountId: string): Promise<ActionResult> {
   const { supabase, user } = await requireApproved();
+  await revokeAtPlatform(supabase, user.id, accountId);
   const { error } = await supabase.from("social_accounts").delete().eq("user_id", user.id).eq("id", accountId);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/accounts");

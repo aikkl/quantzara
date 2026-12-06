@@ -1,8 +1,8 @@
 import "server-only";
 
-export type SocialPlatform = "instagram" | "x";
-/** How an account is linked: Instagram Login, Facebook Login (all your Instagram accounts at once), or X. */
-export type LinkMethod = "instagram" | "facebook" | "x";
+export type SocialPlatform = "instagram" | "x" | "tiktok";
+/** How an account is linked: Instagram Login, Facebook Login (all your Instagram accounts at once), X, or TikTok. */
+export type LinkMethod = "instagram" | "facebook" | "x" | "tiktok";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://quantzara.com").replace(/\/$/, "");
 export const IG_API_VERSION = process.env.INSTAGRAM_API_VERSION || "v26.0";
@@ -27,17 +27,25 @@ export const xConfig = () => ({
   clientSecret: process.env.X_CLIENT_SECRET || "",
 });
 
+/** The TikTok for Developers app's client key and secret (the sandbox pair while the app is in review). */
+export const tiktokConfig = () => ({
+  clientKey: process.env.TIKTOK_CLIENT_KEY || "",
+  clientSecret: process.env.TIKTOK_CLIENT_SECRET || "",
+});
+
 /** Which link methods have their developer app credentials set on the server. */
 export function configuredMethods(): Record<LinkMethod, boolean> {
   const key = !!process.env.TOKEN_ENCRYPTION_KEY;
   const ig = igConfig();
   const fb = fbConfig();
   const x = xConfig();
+  const tt = tiktokConfig();
   return {
     instagram: key && !!ig.appId && !!ig.appSecret,
     facebook: key && !!fb.appId && !!fb.appSecret,
     x: key && !!x.clientId && !!x.clientSecret,
+    tiktok: key && !!tt.clientKey && !!tt.clientSecret,
   };
 }
 
-export const platformOf = (m: LinkMethod): SocialPlatform => (m === "x" ? "x" : "instagram");
+export const platformOf = (m: LinkMethod): SocialPlatform => (m === "x" || m === "tiktok" ? m : "instagram");
