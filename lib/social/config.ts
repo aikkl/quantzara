@@ -29,8 +29,9 @@ export const xConfig = () => ({
 
 /** The TikTok for Developers app's client key and secret (the sandbox pair while the app is in review). */
 export const tiktokConfig = () => ({
-  clientKey: process.env.TIKTOK_CLIENT_KEY || "",
-  clientSecret: process.env.TIKTOK_CLIENT_SECRET || "",
+  // trimmed: a key pasted into Vercel can pick up a line break, which TikTok rejects as an invalid client_key
+  clientKey: (process.env.TIKTOK_CLIENT_KEY || "").trim(),
+  clientSecret: (process.env.TIKTOK_CLIENT_SECRET || "").trim(),
 });
 
 /** Which link methods have their developer app credentials set on the server. */
