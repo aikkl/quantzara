@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { startPublish } from "@/lib/social/publish";
 import { parseTikTokSettings, type TikTokPostSettings } from "@/lib/social/tiktok";
 import { createClient } from "@/lib/supabase/server";
+import { deletePostedFilesQuietly } from "@/lib/posted-files";
 
 export const maxDuration = 60;
 
@@ -31,6 +32,7 @@ export async function POST(request: NextRequest) {
       shareToFeed: body.shareToFeed !== false,
       tiktok,
     });
+    await deletePostedFilesQuietly(supabase);
     return NextResponse.json({ jobs });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });

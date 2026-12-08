@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revokeAtPlatform } from "@/lib/social/accounts";
 import { SITE_URL } from "@/lib/social/config";
 import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
+import { deletePostedFiles, deletePostedFilesQuietly } from "@/lib/posted-files";
 import { buildClaudePrompt, type ChatRequest } from "@/lib/claude-chat";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
@@ -57,6 +58,7 @@ export async function markPosted(claimId: string, videoId: string): Promise<Acti
   const { supabase } = await requireApproved();
   const { error } = await supabase.from("claims").update({ posted_at: new Date().toISOString() }).eq("id", claimId);
   if (error) return { ok: false, message: error.message };
+  await deletePostedFilesQuietly(supabase);
   revalidatePath(`/catalog/${videoId}`);
   revalidatePath("/my");
   return { ok: true, message: "Marked as posted." };
@@ -102,6 +104,7 @@ export async function addPost(_: ActionResult | null, form: FormData): Promise<A
     claim_id: claimId, video_id: videoId, distributor_id: user.id, platform, url, views,
   });
   if (error) return { ok: false, message: error.message };
+  await deletePostedFilesQuietly(supabase);
   revalidatePath("/my");
   revalidatePath(`/catalog/${videoId}`);
   return { ok: true, message: "Post submitted for review." };
@@ -189,6 +192,10 @@ export async function discardUpload(bucket: Bucket, paths: string[]): Promise<Ac
 
 export async function setVideoPublished(videoId: string, isPublished: boolean): Promise<ActionResult> {
   const { supabase } = await requireAdmin();
+  if (isPublished) {
+    const { data: v } = await supabase.from("videos").select("file_deleted_at").eq("id", videoId).single();
+    if (v?.file_deleted_at) return { ok: false, message: "This video was posted and its file was deleted." };
+  }
   const { error } = await supabase.from("videos").update({ is_published: isPublished }).eq("id", videoId);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/admin");
@@ -206,6 +213,19 @@ export async function deleteVideo(videoId: string): Promise<ActionResult> {
   revalidatePath("/admin");
   revalidatePath("/catalog");
   return { ok: true, message: "Video deleted." };
+}
+
+/** Deletes the file and thumbnail of every posted video (the rows, claims and post links stay). */
+export async function deletePostedFilesNow(): Promise<ActionResult> {
+  const { supabase } = await requireAdmin();
+  try {
+    const n = await deletePostedFiles(supabase, undefined, 25);
+    revalidatePath("/admin");
+    revalidatePath("/my");
+    return { ok: true, message: n ? `Deleted the files of ${n} posted video${n === 1 ? "" : "s"}.` : "No posted video files left to delete." };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
 }
 
 // ---------- Linked social accounts ----------

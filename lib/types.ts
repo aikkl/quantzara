@@ -30,6 +30,8 @@ export interface Video {
   thumbnail_path: string | null;
   duration_seconds: number | null;
   is_published: boolean;
+  /** Set once the video was posted and its file and thumbnail were deleted. */
+  file_deleted_at: string | null;
   created_at: string;
 }
 

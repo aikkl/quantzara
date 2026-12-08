@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { advancePublish } from "@/lib/social/publish";
 import { createClient } from "@/lib/supabase/server";
+import { deletePostedFilesQuietly } from "@/lib/posted-files";
 
 export const maxDuration = 60;
 
@@ -11,7 +12,9 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Please log in again." }, { status: 401 });
   try {
-    return NextResponse.json({ job: await advancePublish(supabase, user.id, id) });
+    const job = await advancePublish(supabase, user.id, id);
+    if (job.status === "done") await deletePostedFilesQuietly(supabase);
+    return NextResponse.json({ job });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }

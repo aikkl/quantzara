@@ -5,6 +5,7 @@ import type { Category } from "@/lib/types";
 import { type AccountRow, freshToken, type FreshToken } from "./accounts";
 import { encrypt } from "./crypto";
 import { beginPost, finishPost, type PostKind } from "./publish";
+import { deletePostedFilesQuietly } from "@/lib/posted-files";
 
 // The auto poster's runner. Postgres (pg_cron) calls /api/auto-post/run every few minutes when
 // something is due, with a secret only the database knows. Every write here goes through the
@@ -131,5 +132,8 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
     if (pending.length) await new Promise((r) => setTimeout(r, 5_000));
   }
 
-  return { runs: runs.length, posted, failed, processing: pending.length };
+  // 4. Posted videos lose their file (the row, claim and post links stay).
+  const filesDeleted = await deletePostedFilesQuietly(db as SupabaseClient, secret);
+
+  return { runs: runs.length, posted, failed, processing: pending.length, filesDeleted };
 }

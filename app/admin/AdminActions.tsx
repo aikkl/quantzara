@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteVideo, reviewPost, setProfileStatus, setVideoPublished } from "@/app/actions";
+import { deletePostedFilesNow, deleteVideo, reviewPost, setProfileStatus, setVideoPublished } from "@/app/actions";
 import type { PostStatus, ProfileStatus } from "@/lib/types";
 
 export function StatusButtons({ profileId, status }: { profileId: string; status: ProfileStatus }) {
@@ -49,6 +49,31 @@ export function DeleteVideoButton({ videoId }: { videoId: string }) {
         {pending ? "Deleting…" : "Confirm delete"}
       </button>
       <button className="btn btn-ghost btn-sm" onClick={() => setArmed(false)}>Cancel</button>
+    </div>
+  );
+}
+
+/** Deletes the files of all posted videos. New posts are cleaned up automatically. */
+export function DeletePostedFilesButton({ left }: { left: number }) {
+  const [pending, start] = useTransition();
+  const [armed, setArmed] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <div className="panel actions" style={{ padding: 12, margin: "16px 0", alignItems: "center", flexWrap: "wrap" }}>
+      <span className="small">
+        Posted videos lose their file automatically. <b>{left}</b> posted video{left === 1 ? "" : "s"} still {left === 1 ? "has a file" : "have files"}.
+      </span>
+      {left > 0 && !armed && <button className="btn btn-danger btn-sm" onClick={() => setArmed(true)}>Delete posted files</button>}
+      {armed && (
+        <>
+          <button className="btn btn-danger btn-sm" disabled={pending}
+            onClick={() => start(async () => { const r = await deletePostedFilesNow(); setMsg(r.message); setArmed(false); })}>
+            {pending ? "Deleting…" : `Confirm: delete ${left} file${left === 1 ? "" : "s"} (can't be undone)`}
+          </button>
+          <button className="btn btn-ghost btn-sm" disabled={pending} onClick={() => setArmed(false)}>Cancel</button>
+        </>
+      )}
+      {msg && <span className="muted small">{msg}</span>}
     </div>
   );
 }

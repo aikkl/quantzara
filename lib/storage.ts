@@ -70,13 +70,17 @@ export const r2DownloadUrl = (bucket: Bucket, path: string, expiresIn = 3600, fi
 export const r2UploadUrl = (bucket: Bucket, path: string, contentType: string, expiresIn = 7200) =>
   getSignedUrl(r2(), new PutObjectCommand({ Bucket: r2Bucket(bucket), Key: path, ContentType: contentType }), { expiresIn });
 
-export async function removeObjects(supabase: SupabaseClient, bucket: Bucket, paths: string[]) {
-  if (!paths.length) return;
+/** Deletes files; returns the paths that are gone (R2 also counts paths that were already missing). */
+export async function removeObjects(supabase: SupabaseClient, bucket: Bucket, paths: string[]): Promise<string[]> {
+  if (!paths.length) return [];
   if (usesR2()) {
-    await r2().send(new DeleteObjectsCommand({ Bucket: r2Bucket(bucket), Delete: { Objects: paths.map((Key) => ({ Key })) } }));
-    return;
+    const out = await r2().send(new DeleteObjectsCommand({ Bucket: r2Bucket(bucket), Delete: { Objects: paths.map((Key) => ({ Key })) } }));
+    const failed = new Set((out.Errors ?? []).map((e) => e.Key));
+    return paths.filter((p) => !failed.has(p));
   }
-  await supabase.storage.from(bucket).remove(paths);
+  const { data } = await supabase.storage.from(bucket).remove(paths);
+  const removed = new Set((data ?? []).map((o) => o.name));
+  return paths.filter((p) => removed.has(p));
 }
 
 export async function r2Exists(bucket: Bucket, path: string): Promise<boolean> {

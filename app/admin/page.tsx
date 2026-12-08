@@ -3,7 +3,7 @@ import Header from "@/components/Header";
 import { fmt, laneById, platformLabel } from "@/lib/lanes";
 import { requireAdmin } from "@/lib/supabase/server";
 import type { Claim, ConnectorToken, Post, Profile, RefillRequest, Video } from "@/lib/types";
-import { DeleteVideoButton, PublishToggle, ReviewButtons, StatusButtons } from "./AdminActions";
+import { DeletePostedFilesButton, DeleteVideoButton, PublishToggle, ReviewButtons, StatusButtons } from "./AdminActions";
 import BulkUploadForm from "./BulkUploadForm";
 import { CancelRefillButton, ConnectorLinks } from "./ClaudeConnector";
 import StorageCopy from "./StorageCopy";
@@ -119,6 +119,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )
         )}
 
+        {tab === "videos" && videos.length > 0 && (
+          <DeletePostedFilesButton left={videos.filter((x) => !x.file_deleted_at
+            && (claims.some((y) => y.video_id === x.id && y.posted_at) || posts.some((y) => y.video_id === x.id))).length} />
+        )}
+
         {tab === "videos" && (
           videos.length === 0 ? <p className="empty">No videos yet. <Link href="/admin?tab=upload" style={{ color: "var(--accent-soft)" }}>Upload the first one</Link>.</p> : (
             <div className="table-wrap">
@@ -135,7 +140,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>{claims.filter((y) => y.video_id === x.id && y.posted_at).length}</td>
                       <td>{posts.filter((y) => y.video_id === x.id).length}</td>
                       <td>{fmt(verified.filter((y) => y.video_id === x.id).reduce((s, y) => s + y.views, 0))}</td>
-                      <td><PublishToggle videoId={x.id} published={x.is_published} /></td>
+                      <td>{x.file_deleted_at ? <span className="muted small">File deleted</span> : <PublishToggle videoId={x.id} published={x.is_published} />}</td>
                       <td><DeleteVideoButton videoId={x.id} /></td>
                     </tr>
                   ))}

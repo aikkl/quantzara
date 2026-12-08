@@ -19,8 +19,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
 
   const [{ data: claim }, previewUrl, downloadUrl] = await Promise.all([
     supabase.from("claims").select("*").eq("video_id", id).eq("distributor_id", user.id).maybeSingle<Claim>(),
-    videoUrl(supabase, video.video_path),
-    videoUrl(supabase, video.video_path, 60 * 60, `${video.title.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`),
+    video.file_deleted_at ? null : videoUrl(supabase, video.video_path),
+    video.file_deleted_at ? null : videoUrl(supabase, video.video_path, 60 * 60, `${video.title.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`),
   ]);
 
   // Accounts assigned to another catalog never show here.
@@ -43,7 +43,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
           {previewUrl ? (
             <video className="player" src={previewUrl} controls playsInline preload="metadata" />
           ) : (
-            <div className="empty">The video file couldn't be loaded.</div>
+            <div className="empty">{video.file_deleted_at ? "Posted. The video file was deleted after posting." : "The video file couldn't be loaded."}</div>
           )}
 
           <div className="stack">
