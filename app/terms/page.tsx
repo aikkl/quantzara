@@ -17,15 +17,44 @@ export default function TermsPage() {
 
       <h2>Using catalog videos</h2>
       <ul>
-        <li>TradeZara lets approved distributors post catalog videos to their own social media accounts, with the provided captions or your own.</li>
+        <li>
+          Catalog videos are provided by TradeZara. While you are an approved distributor, TradeZara gives you a non-exclusive,
+          non-transferable license to post the catalog videos you claim to social media accounts you own or are authorized to manage,
+          with the provided caption or your own.
+        </li>
+        <li>Each catalog style is worked by one distributor at a time, and each video is claimed by one distributor, so the same video isn&apos;t posted by several people.</li>
         <li>Don&apos;t edit videos in a misleading way, remove branding, or sell them.</li>
-        <li>Follow the rules of each platform you post to (Instagram, Facebook, X and others).</li>
+        <li>Follow the rules of each platform you post to (Instagram, Facebook, X, TikTok and others), including their community guidelines.</li>
       </ul>
 
       <h2>Linked accounts and posting</h2>
       <ul>
+        <li>Only link accounts you own or are authorized to manage.</li>
         <li>When you link a social account you let QuantZara post the videos you choose to it. We only post when you press <em>Post</em>.</li>
         <li>You can unlink at any time on the Linked accounts page.</li>
+      </ul>
+
+      <h2>Posting to TikTok</h2>
+      <ul>
+        <li>
+          You link TikTok by logging in on TikTok and approving QuantZara. Your use of TikTok is covered by TikTok&apos;s own{" "}
+          <a href="https://www.tiktok.com/legal/page/global/terms-of-service/en" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
+          <a href="https://www.tiktok.com/community-guidelines" target="_blank" rel="noopener noreferrer">Community Guidelines</a>.
+        </li>
+        <li>
+          Every TikTok post is made by you: before each post you choose who can see it, whether comments, Duet and Stitch are allowed, and whether
+          to disclose commercial content. QuantZara never posts to TikTok on its own or on a schedule.
+        </li>
+        <li>
+          By posting to TikTok you agree to TikTok&apos;s{" "}
+          <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Music Usage Confirmation</a>,
+          and, if you mark a post as branded content, TikTok&apos;s{" "}
+          <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener noreferrer">Branded Content Policy</a>.
+        </li>
+        <li>
+          You can remove QuantZara&apos;s access at any time with <strong>Unlink</strong> on the Linked accounts page, or in TikTok under
+          Settings and privacy → Security &amp; permissions → Manage app permissions.
+        </li>
       </ul>
 
       <h2>Not financial advice</h2>
