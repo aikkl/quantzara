@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import { defaultHashtags } from "@/lib/hashtags";
-import { LANES, thumbnailUrl } from "@/lib/lanes";
+import { lanesFor, thumbnailUrl } from "@/lib/lanes";
 import { videoUrls } from "@/lib/storage";
 import { requireApproved } from "@/lib/supabase/server";
 import type { Category } from "@/lib/types";
@@ -25,7 +25,7 @@ export default async function ChoosePage() {
   const signed = await videoUrls(supabase, rows.map((r) => r.video_path));
   const urlFor = (path: string) => signed[path] ?? null;
 
-  const options: StyleOption[] = LANES.map((l) => ({
+  const options: StyleOption[] = lanesFor(profile).map((l) => ({
     ...l,
     taken: takenSet.has(l.id),
     hashtags: defaultHashtags(l.id),

@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CATEGORIES } from "@/lib/lanes";
 import { requireApproved } from "@/lib/supabase/server";
 import type { Category } from "@/lib/types";
 
-const CATEGORIES: Category[] = ["anime", "pro", "languages", "traders", "tradezara"];
 
 /** Assigns one of my linked accounts to a catalog (null: show it in every catalog). */
 export async function assignAccount(accountId: string, category: Category | null): Promise<{ ok: boolean; message: string }> {

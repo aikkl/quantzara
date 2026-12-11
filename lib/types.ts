@@ -1,6 +1,6 @@
 export type Role = "distributor" | "admin";
 export type ProfileStatus = "pending" | "approved" | "rejected";
-export type Category = "anime" | "pro" | "languages" | "traders" | "tradezara";
+export type Category = "rihan" | "founderx" | "anime" | "pro" | "languages" | "traders" | "tradezara";
 export type Platform = "tiktok" | "instagram" | "youtube" | "x" | "facebook" | "other";
 export type PostStatus = "submitted" | "verified" | "rejected";
 
@@ -15,6 +15,9 @@ export interface Profile {
   status: ProfileStatus;
   content_style: Category | null;
   style_chosen_at: string | null;
+  /** True for accounts made before RIHAN and FounderX were added: they still see the four original catalogs.
+   *  Missing until migration 0018 runs, which counts as true. */
+  legacy_catalogs?: boolean;
   created_at: string;
 }
 

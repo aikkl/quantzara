@@ -8,13 +8,13 @@ import { SITE_URL } from "@/lib/social/config";
 import { type Bucket, r2Configured, r2Exists, r2UploadUrl, removeObjects } from "@/lib/storage";
 import { deletePostedFiles, deletePostedFilesQuietly } from "@/lib/posted-files";
 import { buildClaudePrompt, type ChatRequest } from "@/lib/claude-chat";
+import { CATEGORIES, lanesFor } from "@/lib/lanes";
 import { createClient, requireAdmin, requireApproved } from "@/lib/supabase/server";
 import type { Category, Platform, PostStatus, ProfileStatus } from "@/lib/types";
 
 export type ActionResult = { ok: boolean; message: string };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const CATEGORIES: Category[] = ["anime", "pro", "languages", "traders", "tradezara"];
 
 export async function signOut() {
   const supabase = await createClient();
@@ -26,7 +26,7 @@ export async function signOut() {
 
 export async function chooseStyle(category: Category): Promise<ActionResult> {
   const { supabase, user, profile } = await requireApproved();
-  if (!CATEGORIES.includes(category)) return { ok: false, message: "Pick one of the five styles." };
+  if (!lanesFor(profile).some((l) => l.id === category)) return { ok: false, message: "Pick one of the styles shown." };
   if (profile.content_style && profile.content_style !== category) {
     return { ok: false, message: "Opt out of your current style first." };
   }

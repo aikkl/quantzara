@@ -7,6 +7,10 @@ import { getSession } from "@/lib/supabase/server";
 import Dashboard from "./Dashboard";
 import "./landing.css";
 
+// The home page still shows the original five styles, numbered 01 to 05.
+const HOME_LANES = LANES.filter((l) => l.id !== "rihan" && l.id !== "founderx")
+  .map((l, i) => ({ ...l, num: String(i + 1).padStart(2, "0") }));
+
 const REASONS = [
   { icon: "▶", title: "The videos are already made", text: "Every video is edited, branded and ready to post. You never open an editor." },
   { icon: "#", title: "Captions and hashtags included", text: "Each video comes with a caption and hashtags. One click copies them." },
@@ -61,7 +65,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
                   Together, our distributors put TradeZara in front of new traders every single day.
                 </p>
                 <div className="chips">
-                  {LANES.map((l) => <span className="badge violet" key={l.id}>{l.kicker}</span>)}
+                  {HOME_LANES.map((l) => <span className="badge violet" key={l.id}>{l.kicker}</span>)}
                 </div>
               </div>
             </div>
@@ -103,7 +107,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <h2 id="sides">Five content styles</h2>
             <p className="section-blurb">Pick the style that fits your audience, or post across all of them.</p>
             <div className="lanes">
-              {LANES.map((l) => (
+              {HOME_LANES.map((l) => (
                 <div className="lane" key={l.id}>
                   <img className={l.id === "anime" ? "" : "blend"} src={l.art} alt="" />
                   <div className="lane-meta">
