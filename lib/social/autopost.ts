@@ -4,7 +4,7 @@ import { defaultHashtags, randomHashtags } from "@/lib/hashtags";
 import type { Category } from "@/lib/types";
 import { type AccountRow, freshToken, type FreshToken } from "./accounts";
 import { encrypt } from "./crypto";
-import { beginPost, finishPost, type PostKind } from "./publish";
+import { beginPost, coverUrlFor, finishPost, type PostKind } from "./publish";
 import { deletePostedFilesQuietly } from "@/lib/posted-files";
 
 // The auto poster's runner. Postgres (pg_cron) calls /api/auto-post/run every few minutes when
@@ -100,6 +100,24 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
     ...await rpc<DueRun[]>("auto_post_claim_due", { p_limit: 3 }),
     ...await rpc<DueRun[]>("auto_post_queue_due", { p_limit: 5 }),
   ];
+  // Catalog thumbnails become the Instagram Reel covers. A missing thumbnail (or a database without
+  // 0019_auto_post_covers.sql yet) only means the post goes up without a chosen cover.
+  const covers = new Map<string, string>();
+  if (runs.length) {
+    try {
+      const rows = await rpc<{ video_id: string; thumbnail_path: string }[]>("auto_post_thumbnails", {
+        p_video_ids: [...new Set(runs.map((r) => r.video.id))],
+      });
+      for (const r of rows ?? []) {
+        const url = coverUrlFor(r.thumbnail_path);
+        if (url) covers.set(r.video_id, url);
+      }
+    } catch (e) {
+      if (e instanceof BadSecret) throw e;
+      console.error("auto post: couldn't read thumbnails for covers", e);
+    }
+  }
+
   for (const run of runs) {
     let caption: string;
     try { caption = captionFor(run.video, run.caption_style ?? "full"); }
@@ -112,7 +130,9 @@ export async function runAutoPoster(secret: string, budgetMs = 50_000) {
       try {
         const acct = await tokenFor(job.account);
         await updateJob(job.job_id, { caption });
-        const out = await beginPost(db as SupabaseClient, acct, run.video.video_path, caption, { kind: job.kind, shareToFeed: job.share_to_feed });
+        const out = await beginPost(db as SupabaseClient, acct, run.video.video_path, caption, {
+          kind: job.kind, shareToFeed: job.share_to_feed, coverUrl: covers.get(run.video.id),
+        });
         if (out.url) { await updateJob(job.job_id, { status: "done", ref: out.ref, url: out.url }); posted++; }
         else { await updateJob(job.job_id, { status: "processing", ref: out.ref }); pending.push({ jobId: job.job_id, ref: out.ref, caption, kind: job.kind, acct }); }
       } catch (e) {

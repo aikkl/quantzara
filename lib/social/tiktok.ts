@@ -176,6 +176,8 @@ const CHUNK = 32 * 1024 * 1024; // larger files: 32 MB pieces, the last one carr
  */
 export async function tiktokStartPost(
   accessToken: string, video: Uint8Array, mediaType: string, caption: string, s: TikTokPostSettings, durationSec?: number | null,
+  /** The moment of the video TikTok shows as the cover (TikTok takes no cover image through the API). */
+  coverMs?: number | null,
 ) {
   const creator = await tiktokCreatorInfo(accessToken);
   if (!creator.privacyOptions.includes(s.privacy)) throw new Error(MESSAGES.privacy_level_option_mismatch);
@@ -195,6 +197,7 @@ export async function tiktokStartPost(
         disable_duet: creator.duetDisabled || !s.allowDuet,
         disable_stitch: creator.stitchDisabled || !s.allowStitch,
         brand_organic_toggle: s.brandOrganic, brand_content_toggle: s.brandContent,
+        ...(coverMs != null && coverMs >= 0 ? { video_cover_timestamp_ms: Math.round(coverMs) } : {}),
       },
       source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: count },
     },

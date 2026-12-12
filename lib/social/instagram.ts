@@ -69,15 +69,17 @@ export async function igRefresh(accessToken: string) {
 
 /**
  * Step 1: Instagram pulls the video from a public URL into a container: a Reel (shown in the feed too
- * unless shareToFeed is false) or a Story (Stories take no caption).
+ * unless shareToFeed is false) or a Story (Stories take no caption or cover). A Reel's cover is a
+ * public JPEG link that Instagram downloads along with the video.
  */
 export async function igCreateMedia(
   g: IgGraph, igUserId: string, accessToken: string, videoUrl: string, caption: string,
-  opts: { kind: "reel" | "story"; shareToFeed?: boolean } = { kind: "reel" },
+  opts: { kind: "reel" | "story"; shareToFeed?: boolean; coverUrl?: string | null } = { kind: "reel" },
 ) {
   const params: Record<string, string> = opts.kind === "story"
     ? { media_type: "STORIES", video_url: videoUrl, access_token: accessToken }
     : { media_type: "REELS", video_url: videoUrl, caption, share_to_feed: opts.shareToFeed === false ? "false" : "true", access_token: accessToken };
+  if (opts.kind !== "story" && opts.coverUrl) params.cover_url = opts.coverUrl;
   const r = await json<{ id: string }>(
     await fetch(`${base(g)}/${igUserId}/media`, { method: "POST", body: new URLSearchParams(params) }),
   );

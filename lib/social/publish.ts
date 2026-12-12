@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { thumbnailUrl } from "@/lib/lanes";
 import { downloadVideo, videoUrl } from "@/lib/storage";
 import { type FreshToken, getAccessToken } from "./accounts";
 import type { LinkMethod, SocialPlatform } from "./config";
@@ -17,7 +18,29 @@ export type PostOptions = {
   tiktok?: TikTokPostSettings;
   /** The video's length, checked against what the TikTok account may post. */
   durationSec?: number | null;
+  /** The catalog thumbnail (public JPEG link), used as the Instagram Reel cover. */
+  coverUrl?: string | null;
 };
+
+/**
+ * The site takes catalog thumbnails about 1 second into the video (half way for very short ones),
+ * so TikTok, which only takes a moment of the video as its cover, shows that same frame.
+ */
+export const coverMomentMs = (durationSec?: number | null) =>
+  Math.round(Math.min(1, durationSec && durationSec > 0 ? durationSec / 2 : 1) * 1000);
+
+/** The public link of a video's catalog thumbnail, or null when it has none. */
+export const coverUrlFor = (thumbnailPath: string | null | undefined) => thumbnailUrl(thumbnailPath ?? null);
+
+/** A broken cover link would make Instagram fail the whole post, so a cover is only sent when it loads. */
+async function reachableImage(url: string) {
+  try {
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(5_000) });
+    return res.ok && (res.headers.get("content-type") ?? "image/").startsWith("image/");
+  } catch {
+    return false;
+  }
+}
 export type PublishJob = {
   id: string; platform: SocialPlatform; account_id: string | null; kind: PostKind; status: JobStatus; result_url: string | null; error: string | null;
 };
@@ -73,14 +96,19 @@ export async function beginPost(
     const link = await videoUrl(supabase, videoPath);
     if (!link) throw new Error("Couldn't prepare the video file.");
     const kind = opts.kind === "story" ? "story" : "reel";
-    return { ref: await igCreateMedia(graphOf(acct.via), acct.externalId, acct.accessToken, link, caption, { kind, shareToFeed: opts.shareToFeed }) };
+    const coverUrl = kind === "reel" && opts.coverUrl && (await reachableImage(opts.coverUrl)) ? opts.coverUrl : null;
+    return {
+      ref: await igCreateMedia(graphOf(acct.via), acct.externalId, acct.accessToken, link, caption, { kind, shareToFeed: opts.shareToFeed, coverUrl }),
+    };
   }
   if (acct.platform === "tiktok") {
     // TikTok requires the creator to choose the visibility and interactions for every post themself.
     if (!opts.tiktok) throw new Error("TikTok needs you to choose who can see each post. Post it from the video's page.");
     const file = await downloadVideo(supabase, videoPath);
     const video = new Uint8Array(await file.arrayBuffer());
-    return { ref: await tiktokStartPost(acct.accessToken, video, mimeFor(videoPath), caption, opts.tiktok, opts.durationSec) };
+    return {
+      ref: await tiktokStartPost(acct.accessToken, video, mimeFor(videoPath), caption, opts.tiktok, opts.durationSec, coverMomentMs(opts.durationSec)),
+    };
   }
   const file = await downloadVideo(supabase, videoPath);
   const up = await xUploadVideo(acct.accessToken, new Uint8Array(await file.arrayBuffer()), mimeFor(videoPath));
@@ -137,7 +165,8 @@ export async function startPublish(
   const { data: claim } = await supabase.from("claims").select("id, video_id")
     .eq("id", input.claimId).eq("distributor_id", userId).maybeSingle();
   if (!claim || claim.video_id !== input.videoId) throw new Error("Claim this video first.");
-  const { data: video } = await supabase.from("videos").select("video_path, category, duration_seconds").eq("id", input.videoId).single();
+  const { data: video } = await supabase.from("videos").select("video_path, thumbnail_path, category, duration_seconds")
+    .eq("id", input.videoId).single();
   if (!video) throw new Error("Video not found.");
 
   // Accounts assigned to another catalog can't post this video.
@@ -160,6 +189,7 @@ export async function startPublish(
         const acct = await getAccessToken(supabase, userId, account.id);
         const started = await beginPost(supabase, acct, video.video_path, input.caption, {
           kind, shareToFeed, tiktok: input.tiktok?.[account.id], durationSec: video.duration_seconds,
+          coverUrl: coverUrlFor(video.thumbnail_path),
         });
         if (started.url) {
           await track(supabase, job, started.url);
