@@ -8,7 +8,7 @@ begin
   perform public.auto_post_auth(p_secret);
   return query
     select v.id, v.thumbnail_path from videos v
-    where v.id = any(p_video_ids) and v.thumbnail_path is not null and v.file_deleted_at is null;
+    where v.id = any(p_video_ids) and v.thumbnail_path is not null;
 end;
 $$;
 revoke all on function public.auto_post_thumbnails(text, uuid[]) from public;
