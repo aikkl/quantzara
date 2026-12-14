@@ -11,7 +11,7 @@ export type QueueItem = {
   result: string; accounts: string[]; kinds: string[]; posted: "done" | "error" | "posting" | null; url: string | null;
 };
 type Plan = { video: PickVideo; at: Date }[];
-type Gaps = { min: number; typ: number; max: number }; // minutes
+type Gaps = { min: number; typ: number; max: number; daily?: boolean }; // minutes
 
 const CAPTIONS: { id: PostOptions["captionStyle"]; label: string }[] = [
   { id: "full", label: "Caption + the video's hashtags" },
@@ -24,7 +24,10 @@ const PRESETS: { label: string; g: Gaps }[] = [
   { label: "About every 2 h", g: { min: 60, typ: 120, max: 210 } },
   { label: "About every 8 h", g: { min: 300, typ: 480, max: 720 } },
   { label: "About once a day", g: { min: 960, typ: 1440, max: 1920 } },
+  { label: "One a day, random time", g: { min: 0, typ: 0, max: 0, daily: true } },
 ];
+// "One a day": every post on its own day, at a random second between these local times.
+const DAY_FROM = 9 * 60, DAY_TO = 21 * 60 + 30; // minutes after midnight
 
 const two = (n: number) => String(n).padStart(2, "0");
 const span = (sec: number) => {
@@ -53,8 +56,25 @@ function shuffle<T>(a: T[]) {
   for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
   return b;
 }
+/** One post per day from start's day (or the next day when it is too late), each at a random time of day. */
+function dailyTimes(n: number, start: Date) {
+  const out: Date[] = [];
+  const day = new Date(start); day.setHours(0, 0, 0, 0);
+  const earliest = start.getHours() * 60 + start.getMinutes() + 15;
+  if (earliest > DAY_TO - 30) day.setDate(day.getDate() + 1);
+  for (let i = 0; i < n; i++) {
+    const sameDay = day.toDateString() === start.toDateString();
+    const lo = sameDay ? Math.max(DAY_FROM, earliest) : DAY_FROM;
+    const t = new Date(day.getTime() + Math.round((lo + Math.random() * (DAY_TO - lo)) * 60) * 1000);
+    t.setSeconds(Math.floor(Math.random() * 60));
+    out.push(t);
+    day.setDate(day.getDate() + 1);
+  }
+  return out;
+}
 /** Times for n posts: the first a few random minutes after start, then human gaps. */
 function times(n: number, start: Date, g: Gaps) {
+  if (g.daily) return dailyTimes(n, start);
   const out: Date[] = [];
   let t = start.getTime() + (2 * 60 + Math.floor(Math.random() * 13 * 60)) * 1000;
   for (let i = 0; i < n; i++) { if (i) t += humanGap(g) * 1000; out.push(new Date(t)); }
@@ -113,7 +133,10 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
     const s = start ? new Date(start) : new Date();
     const lastWaiting = waiting.length ? new Date(waiting[waiting.length - 1].at) : null;
     // New posts follow the ones already waiting, so they never bunch up.
-    if (!start && lastWaiting && lastWaiting > s) return new Date(lastWaiting.getTime() + humanGap(gaps) * 1000 - 5 * 60 * 1000);
+    if (!start && lastWaiting && lastWaiting > s) {
+      if (gaps.daily) { const next = new Date(lastWaiting); next.setHours(0, 0, 0, 0); next.setDate(next.getDate() + 1); return next; }
+      return new Date(lastWaiting.getTime() + humanGap(gaps) * 1000 - 5 * 60 * 1000);
+    }
     return s;
   };
   const randomize = () => {
@@ -222,13 +245,15 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
         <h2 className="sc-h"><span className="sc-n">3</span> Timing</h2>
         <div className="ap-chips">
           {PRESETS.map((p) => (
-            <button key={p.label} type="button" className={`ap-chip ${gaps.min === p.g.min && gaps.typ === p.g.typ && gaps.max === p.g.max ? "on" : ""}`} onClick={() => setGaps(p.g)}>{p.label}</button>
+            <button key={p.label} type="button" className={`ap-chip ${!!gaps.daily === !!p.g.daily && gaps.min === p.g.min && gaps.typ === p.g.typ && gaps.max === p.g.max ? "on" : ""}`} onClick={() => setGaps(p.g)}>{p.label}</button>
           ))}
         </div>
         <div className="sc-gaps">
-          <GapInput label="Shortest gap" value={gaps.min} onChange={(min) => setGaps((g) => ({ ...g, min }))} />
-          <GapInput label="Usual gap" value={gaps.typ} onChange={(typ) => setGaps((g) => ({ ...g, typ }))} />
-          <GapInput label="Longest gap" value={gaps.max} onChange={(max) => setGaps((g) => ({ ...g, max }))} />
+          {!gaps.daily && <>
+            <GapInput label="Shortest gap" value={gaps.min} onChange={(min) => setGaps((g) => ({ ...g, min }))} />
+            <GapInput label="Usual gap" value={gaps.typ} onChange={(typ) => setGaps((g) => ({ ...g, typ }))} />
+            <GapInput label="Longest gap" value={gaps.max} onChange={(max) => setGaps((g) => ({ ...g, max }))} />
+          </>}
           <label className="sc-gap">
             <span>First post</span>
             <span className="ap-inline">
@@ -238,11 +263,13 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
           </label>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          Most gaps land near the usual gap; some are much shorter or longer, anywhere between the shortest and longest, to the second.
-          The order of the videos is shuffled too.{!start && waiting.length ? " New posts start after the ones already scheduled." : ""}
+          {gaps.daily
+            ? "Each video gets its own day, starting with the first post's day, at a random time between 9:00 and 21:30 (your time), to the second."
+            : "Most gaps land near the usual gap; some are much shorter or longer, anywhere between the shortest and longest, to the second."}
+          {" "}The order of the videos is shuffled too.{!start && waiting.length ? " New posts start after the ones already scheduled." : ""}
         </p>
         <div className="ap-buttons">
-          <button type="button" className="btn btn-cta" onClick={randomize} disabled={!picked.size || gaps.max < gaps.min || gaps.max === 0}>
+          <button type="button" className="btn btn-cta" onClick={randomize} disabled={!picked.size || (!gaps.daily && (gaps.max < gaps.min || gaps.max === 0))}>
             {plan.length ? "Randomize again" : "Randomize"}
           </button>
         </div>
