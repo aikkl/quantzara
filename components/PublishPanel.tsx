@@ -21,8 +21,10 @@ const STATUS: Record<Job["status"], string> = {
   uploading: "Uploading…", processing: "Processing video…", publishing: "Publishing…", done: "Posted", error: "Failed",
 };
 
-export default function PublishPanel({ claimId, videoId, linked, defaultCaption, durationSec, embedded = false }: {
+export default function PublishPanel({ claimId, videoId, linked, defaultCaption, durationSec, embedded = false, onCover }: {
   claimId: string; videoId: string; linked: Account[]; defaultCaption: string;
+  /** Gets the cover Instagram shows for a Reel just posted, so it can stay on screen after this panel closes. */
+  onCover?: (thumbnailUrl: string) => void;
   /** The video's length in seconds, checked against what a TikTok account may post. */
   durationSec?: number | null;
   /** Inside another panel: no box or heading of its own. */
@@ -58,6 +60,11 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     }, 8000);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [jobs, router]);
+
+  useEffect(() => {
+    const shown = jobs.find((j) => j.cover_thumbnail_url)?.cover_thumbnail_url;
+    if (shown) onCover?.(shown);
+  }, [jobs, onCover]);
 
   // Once every post is up, Instagram has its own copy of the cover, so the uploaded file can go.
   const coverPath = cover?.path;

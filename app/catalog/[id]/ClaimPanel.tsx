@@ -19,6 +19,8 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
   const [msg, setMsg] = useState<string | null>(null);
   const [downloaded, setDownloaded] = useState(!!downloadedAt);
   const [justPosted, setJustPosted] = useState(false);
+  // The cover Instagram shows for a Reel just posted from here (its thumbnail_url).
+  const [igCover, setIgCover] = useState<string | null>(null);
   const [mode, setMode] = useState<"auto" | "manual">(linked.length ? "auto" : "manual");
   const posted = !!postedAt || justPosted;
 
@@ -70,7 +72,7 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
           )}
 
           {mode === "auto" && linked.length > 0 ? (
-            <PublishPanel embedded claimId={claimId} videoId={videoId} defaultCaption={defaultCaption} linked={linked} durationSec={durationSec} />
+            <PublishPanel embedded claimId={claimId} videoId={videoId} defaultCaption={defaultCaption} linked={linked} durationSec={durationSec} onCover={setIgCover} />
           ) : (
             <ol className="how-list">
               <li className={downloaded ? "done" : ""}>
@@ -100,6 +102,12 @@ export default function ClaimPanel({ videoId, claimId, downloadedAt, postedAt, d
       {claimId && posted && (
         <div className="stack">
           <PostedCheck animate={justPosted} label="Posted" />
+          {igCover && (
+            <span className="job-cover">
+              <img src={igCover} alt="Cover shown on Instagram" />
+              <span className="muted small">Cover on Instagram</span>
+            </span>
+          )}
           {postCount === 0 ? (
             <>
               <h2 style={{ fontSize: "1.05rem" }}>Paste your post link so your views count</h2>
