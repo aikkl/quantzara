@@ -70,6 +70,16 @@ export const r2DownloadUrl = (bucket: Bucket, path: string, expiresIn = 3600, fi
 export const r2UploadUrl = (bucket: Bucket, path: string, contentType: string, expiresIn = 7200) =>
   getSignedUrl(r2(), new PutObjectCommand({ Bucket: r2Bucket(bucket), Key: path, ContentType: contentType }), { expiresIn });
 
+/** Saves a small file the server already holds (e.g. an uploaded cover image). */
+export async function putObject(supabase: SupabaseClient, bucket: Bucket, path: string, bytes: Uint8Array, contentType: string) {
+  if (usesR2()) {
+    await r2().send(new PutObjectCommand({ Bucket: r2Bucket(bucket), Key: path, Body: bytes, ContentType: contentType }));
+    return;
+  }
+  const { error } = await supabase.storage.from(bucket).upload(path, bytes, { contentType, upsert: false });
+  if (error) throw new Error(error.message);
+}
+
 /** Deletes files; returns the paths that are gone (R2 also counts paths that were already missing). */
 export async function removeObjects(supabase: SupabaseClient, bucket: Bucket, paths: string[]): Promise<string[]> {
   if (!paths.length) return [];

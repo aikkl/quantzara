@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import PostedCheck from "./PostedCheck";
+import ReelCoverPicker, { discard as discardCover, type ReelCover } from "./ReelCoverPicker";
 import TikTokPostOptions, { type TikTokChoice } from "./TikTokPostOptions";
 
 type Platform = "instagram" | "x" | "tiktok";
 type Account = { id: string; platform: Platform; username: string };
 type Kind = "reel" | "story" | "post";
-type Job = { id: string; platform: Platform; account_id: string | null; kind?: Kind; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null };
+type Job = { id: string; platform: Platform; account_id: string | null; kind?: Kind; status: "uploading" | "processing" | "publishing" | "done" | "error"; result_url: string | null; error: string | null;
+  /** Instagram: the cover the published post shows (its thumbnail_url). */
+  cover_thumbnail_url?: string | null;
+};
 
 const NAMES: Record<Platform, string> = { instagram: "Instagram", x: "X", tiktok: "TikTok" };
 const KIND_NAMES: Record<Kind, string> = { reel: "Reel", story: "Story", post: "Post" };
@@ -32,6 +36,8 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
   const [caption, setCaption] = useState(defaultCaption);
   const [igKinds, setIgKinds] = useState<("reel" | "story")[]>(["reel"]);
   const [shareToFeed, setShareToFeed] = useState(true);
+  const [cover, setCover] = useState<ReelCover | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
   const [tiktok, setTiktok] = useState<Record<string, TikTokChoice>>({});
   const onTikTok = useCallback((id: string, choice: TikTokChoice) => setTiktok((all) => ({ ...all, [id]: choice })), []);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -53,6 +59,13 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [jobs, router]);
 
+  // Once every post is up, Instagram has its own copy of the cover, so the uploaded file can go.
+  const coverPath = cover?.path;
+  const everyPostDone = jobs.length > 0 && jobs.every((j) => j.status === "done");
+  useEffect(() => {
+    if (everyPostDone && coverPath) discardCover(coverPath);
+  }, [everyPostDone, coverPath]);
+
   if (!linked.length) {
     return (
       <div className="publish-empty">
@@ -69,6 +82,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         claimId, videoId, accountIds: selected, caption, igKinds, shareToFeed,
+        coverPath: usesCover ? cover?.path : null,
         tiktok: Object.fromEntries(ttPicked.map((l) => [l.id, tiktok[l.id]?.settings])),
       }),
     }).then((x) => x.json()).catch(() => ({ error: "Network error. Try again." }));
@@ -91,6 +105,8 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
   const ttPicked = linked.filter((l) => l.platform === "tiktok" && selected.includes(l.id));
   const ttWaiting = ttPicked.find((l) => !tiktok[l.id]?.settings);
   const ttBlocked = ttWaiting ? tiktok[ttWaiting.id]?.blocked ?? "Checking your TikTok account…" : null;
+  // A custom cover goes on Instagram Reels only.
+  const usesCover = !!cover && igPicked && igKinds.includes("reel");
   const needsCaption = selected.some((id) => linked.find((l) => l.id === id)?.platform === "x") || (igPicked && igKinds.includes("reel"));
   const postCount = selected.reduce((n, id) => n + (linked.find((l) => l.id === id)?.platform === "instagram" ? igKinds.length : 1), 0);
   const running = jobs.length > 0 && jobs.some((j) => j.status !== "done" && j.status !== "error");
@@ -145,6 +161,9 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
                 </label>
               )}
               {igKinds.includes("story") && <span className="muted small">Stories have no caption and disappear after 24 hours.</span>}
+              {igKinds.includes("reel")
+                ? <ReelCoverPicker cover={cover} onChange={setCover} onBusy={setCoverBusy} storyToo={igKinds.includes("story")} />
+                : cover && <span className="muted small">Your custom cover is only for Reels. Pick Reel to use it.</span>}
             </div>
           )}
           <div className="field">
@@ -156,8 +175,8 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
           </div>
           {ttPicked.map((l) => <TikTokPostOptions key={l.id} accountId={l.id} name={l.username} durationSec={durationSec} onChange={onTikTok} />)}
           {error && <p className="form-msg error" role="status">{error}</p>}
-          <button className="btn btn-cta" disabled={busy || !selected.length || (needsCaption && !caption.trim()) || !!ttBlocked} title={ttBlocked ?? undefined} onClick={submit}>
-            {busy ? "Starting…" : selected.length
+          <button className="btn btn-cta" disabled={busy || coverBusy || !selected.length || (needsCaption && !caption.trim()) || !!ttBlocked} title={ttBlocked ?? (coverBusy ? "Waiting for the cover to upload" : undefined)} onClick={submit}>
+            {busy ? "Starting…" : coverBusy ? "Uploading cover…" : selected.length
               ? postCount > selected.length ? `Post now (${postCount} posts)` : `Post now to ${selected.length === 1 ? label(selected[0]) : `${selected.length} accounts`}`
               : "Pick where to post"}
           </button>
@@ -173,6 +192,15 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
               <span className="job-status">{STATUS[j.status]}</span>
               {j.result_url && <a href={j.result_url} target="_blank" rel="noopener noreferrer">View post ↗</a>}
               {j.error && <span className="job-error">{j.error}</span>}
+              {j.platform === "instagram" && j.kind === "reel" && j.status !== "error" && usesCover && j.status !== "done" && (
+                <span className="job-note">With your custom cover</span>
+              )}
+              {j.cover_thumbnail_url && (
+                <span className="job-cover">
+                  <img src={j.cover_thumbnail_url} alt="Cover shown on Instagram" />
+                  <span className="muted small">Cover on Instagram</span>
+                </span>
+              )}
             </li>
           ))}
         </ul>

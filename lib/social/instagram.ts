@@ -94,7 +94,7 @@ export async function igContainerStatus(g: IgGraph, containerId: string, accessT
   return r;
 }
 
-/** Step 3: publish and return the post's permalink. */
+/** Step 3: publish and return the post's permalink and the cover Instagram shows for it (thumbnail_url, video posts only). */
 export async function igPublish(g: IgGraph, igUserId: string, accessToken: string, containerId: string) {
   const r = await json<{ id: string }>(
     await fetch(`${base(g)}/${igUserId}/media_publish`, {
@@ -102,8 +102,10 @@ export async function igPublish(g: IgGraph, igUserId: string, accessToken: strin
       body: new URLSearchParams({ creation_id: containerId, access_token: accessToken }),
     }),
   );
-  const m = await json<{ permalink?: string }>(
-    await fetch(`${base(g)}/${r.id}?${new URLSearchParams({ fields: "permalink", access_token: accessToken })}`),
-  ).catch(() => ({ permalink: undefined }));
-  return { mediaId: r.id, permalink: m.permalink };
+  const read = async (fields: string) => json<{ permalink?: string; thumbnail_url?: string }>(
+    await fetch(`${base(g)}/${r.id}?${new URLSearchParams({ fields, access_token: accessToken })}`),
+  );
+  // The post is already live: if the cover can't be read, still get its link.
+  const m = await read("permalink,thumbnail_url").catch(() => read("permalink")).catch(() => ({ permalink: undefined, thumbnail_url: undefined }));
+  return { mediaId: r.id, permalink: m.permalink, thumbnailUrl: m.thumbnail_url };
 }

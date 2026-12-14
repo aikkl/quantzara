@@ -393,6 +393,19 @@ td a { color: var(--accent-soft); word-break: break-all; }
 .job.error .job-dot { background: var(--red); animation: none; }
 .job.done { border-color: #34d39955; }
 @keyframes job-pulse { 50% { opacity: .35; } }
+.job-note { flex-basis: 100%; color: var(--text-2); font-size: .82rem; }
+.job-cover { flex-basis: 100%; display: flex; align-items: center; gap: 10px; }
+.job-cover img { width: 45px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line-3); }
+.cover-pick { display: grid; gap: 6px; margin-top: 4px; }
+.cover-row { display: flex; gap: 12px; align-items: flex-start; }
+.cover-frame { flex: none; width: 72px; aspect-ratio: 9 / 16; border-radius: 8px; border: 1px dashed var(--line-3); background: var(--surface-3); display: grid; place-items: center; overflow: hidden; }
+.cover-frame span { font-size: .68rem; color: var(--text-2); text-align: center; padding: 4px; line-height: 1.2; }
+.cover-frame.has { border-style: solid; border-color: var(--accent-line); }
+.cover-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-side { display: grid; gap: 6px; min-width: 0; }
+.cover-progress { position: relative; height: 22px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line-3); overflow: hidden; max-width: 260px; }
+.cover-progress span { position: absolute; inset: 0 auto 0 0; background: #a78bfa55; transition: width .15s linear; }
+.cover-progress em { position: relative; display: block; font-style: normal; font-size: .78rem; line-height: 20px; padding: 0 10px; }
 @media (prefers-reduced-motion: reduce) { .job-dot { animation: none; } }
 
 /* Bulk upload drop zone */

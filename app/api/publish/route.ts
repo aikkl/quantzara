@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
       igKinds: (Array.isArray(body.igKinds) ? body.igKinds : ["reel"]).filter((k: unknown): k is "reel" | "story" => k === "reel" || k === "story"),
       shareToFeed: body.shareToFeed !== false,
       tiktok,
+      coverPath: typeof body.coverPath === "string" && body.coverPath ? body.coverPath : null,
     });
     await deletePostedFilesQuietly(supabase);
     return NextResponse.json({ jobs });

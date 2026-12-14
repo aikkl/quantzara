@@ -4,6 +4,7 @@ import { thumbnailUrl } from "@/lib/lanes";
 import { downloadVideo, videoUrl } from "@/lib/storage";
 import { type FreshToken, getAccessToken } from "./accounts";
 import type { LinkMethod, SocialPlatform } from "./config";
+import { COVER_MAX_BYTES, isOwnCoverPath } from "./covers";
 import { type IgGraph, igContainerStatus, igCreateMedia, igPublish } from "./instagram";
 import { type TikTokPostSettings, tiktokCreatorInfo, tiktokPostStatus, tiktokPostUrl, tiktokStartPost } from "./tiktok";
 import { xMediaStatus, xPost, xUploadVideo } from "./x";
@@ -20,6 +21,8 @@ export type PostOptions = {
   durationSec?: number | null;
   /** The catalog thumbnail (public JPEG link), used as the Instagram Reel cover. */
   coverUrl?: string | null;
+  /** coverUrl is a cover the user uploaded: if Instagram can't use it, the Reel fails instead of posting without it. */
+  customCover?: boolean;
 };
 
 /**
@@ -34,15 +37,26 @@ export const coverUrlFor = (thumbnailPath: string | null | undefined) => thumbna
 
 /** A broken cover link would make Instagram fail the whole post, so a cover is only sent when it loads. */
 async function reachableImage(url: string) {
+  return (await coverProblem(url)) === null;
+}
+
+/** Why Instagram couldn't use this cover link (it must load as a JPEG of at most 8 MB), or null when it can. */
+async function coverProblem(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(5_000) });
-    return res.ok && (res.headers.get("content-type") ?? "image/").startsWith("image/");
+    if (!res.ok) return "it couldn't be loaded";
+    const type = res.headers.get("content-type") ?? "image/";
+    if (!type.startsWith("image/")) return "it isn't an image";
+    if (Number(res.headers.get("content-length") ?? 0) > COVER_MAX_BYTES) return "it is larger than 8 MB";
+    return null;
   } catch {
-    return false;
+    return "it couldn't be loaded";
   }
 }
 export type PublishJob = {
   id: string; platform: SocialPlatform; account_id: string | null; kind: PostKind; status: JobStatus; result_url: string | null; error: string | null;
+  /** Instagram only, on the check that publishes it: the cover Instagram shows (the media's thumbnail_url). */
+  cover_thumbnail_url?: string | null;
 };
 
 type JobRow = PublishJob & {
@@ -96,7 +110,17 @@ export async function beginPost(
     const link = await videoUrl(supabase, videoPath);
     if (!link) throw new Error("Couldn't prepare the video file.");
     const kind = opts.kind === "story" ? "story" : "reel";
-    const coverUrl = kind === "reel" && opts.coverUrl && (await reachableImage(opts.coverUrl)) ? opts.coverUrl : null;
+    let coverUrl: string | null = null;
+    if (kind === "reel" && opts.coverUrl) {
+      if (opts.customCover) {
+        // Never post a Reel without the cover the user chose: stop and say why instead.
+        const problem = await coverProblem(opts.coverUrl);
+        if (problem) throw new Error(`Your custom cover wasn't used because ${problem}, so the Reel wasn't posted. Upload the cover again or remove it.`);
+        coverUrl = opts.coverUrl;
+      } else if (await reachableImage(opts.coverUrl)) {
+        coverUrl = opts.coverUrl;
+      }
+    }
     return {
       ref: await igCreateMedia(graphOf(acct.via), acct.externalId, acct.accessToken, link, caption, { kind, shareToFeed: opts.shareToFeed, coverUrl }),
     };
@@ -117,9 +141,13 @@ export async function beginPost(
   return { ref: up.mediaId, url: post.url };
 }
 
-/** Checks a post the platform is still processing and publishes it once ready. Returns the live link, or null while it's still processing. */
+/**
+ * Checks a post the platform is still processing and publishes it once ready. Returns the live link, or null while it's still processing.
+ * onPublished gets the cover Instagram shows for the new post (its thumbnail_url), when Instagram gives one.
+ */
 export async function finishPost(
   acct: FreshToken, ref: string, caption: string, kind: PostKind, onPublishing?: () => Promise<unknown>,
+  onPublished?: (info: { coverThumbnailUrl: string | null }) => void,
 ): Promise<string | null> {
   if (acct.platform === "instagram") {
     const s = await igContainerStatus(graphOf(acct.via), ref, acct.accessToken);
@@ -127,6 +155,7 @@ export async function finishPost(
     if (s.status_code !== "FINISHED") return null;
     await onPublishing?.();
     const out = await igPublish(graphOf(acct.via), acct.externalId, acct.accessToken, ref);
+    onPublished?.({ coverThumbnailUrl: out.thumbnailUrl ?? null });
     return out.permalink ?? (kind === "story"
       ? `https://www.instagram.com/stories/${acct.username}/${out.mediaId}/`
       : `https://www.instagram.com/${acct.username}/`);
@@ -160,6 +189,8 @@ export async function startPublish(
     claimId: string; videoId: string; accountIds: string[]; caption: string; igKinds?: IgKind[]; shareToFeed?: boolean;
     /** Post settings for each chosen TikTok account, by account id. */
     tiktok?: Record<string, TikTokPostSettings>;
+    /** A cover the user uploaded for the Instagram Reel (covers/<user id>/...jpg); without it the catalog thumbnail is used. */
+    coverPath?: string | null;
   },
 ): Promise<PublishJob[]> {
   const { data: claim } = await supabase.from("claims").select("id, video_id")
@@ -175,6 +206,9 @@ export async function startPublish(
   if (!accounts?.length) throw new Error("Pick at least one account linked to this catalog.");
   if (accounts.some((a) => a.platform === "tiktok" && !input.tiktok?.[a.id])) throw new Error("Choose who can see your TikTok post first.");
   const shareToFeed = input.shareToFeed !== false;
+  if (input.coverPath && !isOwnCoverPath(userId, input.coverPath)) throw new Error("Upload your cover again.");
+  const customCover = input.coverPath ? coverUrlFor(input.coverPath) : null;
+  if (input.coverPath && !customCover) throw new Error("Upload your cover again.");
 
   const jobs: PublishJob[] = [];
   for (const account of accounts as { id: string; platform: SocialPlatform }[]) {
@@ -189,7 +223,7 @@ export async function startPublish(
         const acct = await getAccessToken(supabase, userId, account.id);
         const started = await beginPost(supabase, acct, video.video_path, input.caption, {
           kind, shareToFeed, tiktok: input.tiktok?.[account.id], durationSec: video.duration_seconds,
-          coverUrl: coverUrlFor(video.thumbnail_path),
+          coverUrl: customCover ?? coverUrlFor(video.thumbnail_path), customCover: !!customCover,
         });
         if (started.url) {
           await track(supabase, job, started.url);
@@ -218,10 +252,12 @@ export async function advancePublish(supabase: SupabaseClient, userId: string, j
 
   try {
     const acct = await getAccessToken(supabase, userId, await jobAccountId(supabase, job));
-    const url = await finishPost(acct, job.external_ref, job.caption, job.kind, () => update(supabase, job.id, { status: "publishing" }));
+    let cover: string | null = null;
+    const url = await finishPost(acct, job.external_ref, job.caption, job.kind, () => update(supabase, job.id, { status: "publishing" }),
+      (info) => { cover = info.coverThumbnailUrl; });
     if (!url) return job;
     await track(supabase, job, url);
-    return update(supabase, job.id, { status: "done", result_url: url });
+    return { ...(await update(supabase, job.id, { status: "done", result_url: url })), cover_thumbnail_url: cover };
   } catch (e) {
     return fail(supabase, job.id, e);
   }
