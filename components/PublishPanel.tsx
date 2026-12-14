@@ -167,7 +167,7 @@ export default function PublishPanel({ claimId, videoId, linked, defaultCaption,
                   Show the Reel in the main feed too
                 </label>
               )}
-              {igKinds.includes("story") && <span className="muted small">Stories have no caption and disappear after 24 hours.</span>}
+              {igKinds.includes("story") && <span className="muted small">Stories have no caption, take videos of up to 60 seconds and 100 MB, and disappear after 24 hours.</span>}
               {igKinds.includes("reel")
                 ? <ReelCoverPicker cover={cover} onChange={setCover} onBusy={setCoverBusy} storyToo={igKinds.includes("story")} />
                 : cover && <span className="muted small">Your custom cover is only for Reels. Pick Reel to use it.</span>}

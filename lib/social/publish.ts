@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { thumbnailUrl } from "@/lib/lanes";
-import { downloadVideo, videoUrl } from "@/lib/storage";
+import { downloadVideo, videoSize, videoUrl } from "@/lib/storage";
 import { type FreshToken, getAccessToken } from "./accounts";
 import type { LinkMethod, SocialPlatform } from "./config";
 import { COVER_MAX_BYTES, isOwnCoverPath } from "./covers";
@@ -53,6 +53,21 @@ async function coverProblem(url: string): Promise<string | null> {
     return "it couldn't be loaded";
   }
 }
+/**
+ * Instagram Stories take videos of at most 60 seconds and 100 MB; Reels take far more. A Story of a longer
+ * or bigger video used to be sent anyway and fail at Instagram with no reason given.
+ */
+const STORY_MAX_SECONDS = 60;
+const STORY_MAX_BYTES = 100_000_000;
+const STORY_LIMITS = "Instagram Stories take videos of at most 60 seconds and 100 MB";
+
+async function storyProblem(supabase: SupabaseClient, videoPath: string, durationSec?: number | null): Promise<string | null> {
+  if (durationSec && durationSec > STORY_MAX_SECONDS) return `this one is ${Math.round(durationSec)} seconds long`;
+  const size = await videoSize(supabase, videoPath);
+  if (size && size > STORY_MAX_BYTES) return `this file is ${Math.round(size / 1_000_000)} MB`;
+  return null;
+}
+
 export type PublishJob = {
   id: string; platform: SocialPlatform; account_id: string | null; kind: PostKind; status: JobStatus; result_url: string | null; error: string | null;
   /** Instagram only, on the check that publishes it: the cover Instagram shows (the media's thumbnail_url). */
@@ -110,6 +125,10 @@ export async function beginPost(
     const link = await videoUrl(supabase, videoPath);
     if (!link) throw new Error("Couldn't prepare the video file.");
     const kind = opts.kind === "story" ? "story" : "reel";
+    if (kind === "story") {
+      const problem = await storyProblem(supabase, videoPath, opts.durationSec);
+      if (problem) throw new Error(`${STORY_LIMITS} and ${problem}, so the Story wasn't posted.`);
+    }
     let coverUrl: string | null = null;
     if (kind === "reel" && opts.coverUrl) {
       if (opts.customCover) {
@@ -151,7 +170,10 @@ export async function finishPost(
 ): Promise<string | null> {
   if (acct.platform === "instagram") {
     const s = await igContainerStatus(graphOf(acct.via), ref, acct.accessToken);
-    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(s.status || "Instagram couldn't process this video.");
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
+      const why = s.status || "Instagram couldn't process this video.";
+      throw new Error(kind === "story" ? `${why} (${STORY_LIMITS}.)` : why);
+    }
     if (s.status_code !== "FINISHED") return null;
     await onPublishing?.();
     const out = await igPublish(graphOf(acct.via), acct.externalId, acct.accessToken, ref);

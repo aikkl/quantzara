@@ -178,6 +178,7 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
                     Reels in the main feed too <span className="muted small">(off: Reels tab only)</span>
                   </label>
                 )}
+                {opts.igKinds.includes("story") && <span className="muted small">Stories take videos of up to 60 seconds and 100 MB.</span>}
               </div>
             )}
             <div className="field">

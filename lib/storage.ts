@@ -104,6 +104,19 @@ export async function r2Exists(bucket: Bucket, path: string): Promise<boolean> {
   }
 }
 
+/** A video file's size in bytes, or null when it can't be read. */
+export async function videoSize(supabase: SupabaseClient, path: string): Promise<number | null> {
+  try {
+    if (usesR2()) return (await r2().send(new HeadObjectCommand({ Bucket: r2Bucket("videos"), Key: path }))).ContentLength ?? null;
+    const cut = path.lastIndexOf("/");
+    const { data } = await supabase.storage.from("videos").list(cut < 0 ? "" : path.slice(0, cut), { search: path.slice(cut + 1), limit: 1 });
+    const size = (data?.[0]?.metadata as { size?: number } | undefined)?.size;
+    return typeof size === "number" ? size : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The whole file, e.g. to re-upload it to X. */
 export async function downloadVideo(supabase: SupabaseClient, path: string): Promise<Blob> {
   if (usesR2()) {

@@ -78,7 +78,7 @@ export function AutoPostForm({ accounts, enabled, initial }: { accounts: LinkedA
               Show Reels in the main feed too <span className="muted small">(off: Reels tab only)</span>
             </label>
           )}
-          {s.igKinds.includes("story") && <span className="muted small">Stories have no caption. They disappear after 24 hours. X always gets a normal post.</span>}
+          {s.igKinds.includes("story") && <span className="muted small">Stories have no caption, take videos of up to 60 seconds and 100 MB, and disappear after 24 hours. X always gets a normal post.</span>}
         </fieldset>
       )}
 
