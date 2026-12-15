@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { LinkedAccount } from "@/lib/social/accounts";
 import type { Category } from "@/lib/types";
-import { type AutoPostState, type PostOptions, retimeQueue, scheduleVideos, unscheduleQueue } from "./actions";
+import { type AutoPostState, type PostOptions, postNow, retimeQueue, scheduleVideos, unscheduleQueue } from "./actions";
 
 export type PickVideo = { id: string; title: string; thumb: string | null; duration: number | null };
 export type QueueItem = {
@@ -157,6 +157,10 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
   const cancel = (ids: string[]) => {
     if (ids.length > 1 && !confirm(`Cancel ${ids.length} scheduled posts? Their videos go back to unclaimed.`)) return;
     run(async () => setMsg(await unscheduleQueue(ids)));
+  };
+  const override = (x: QueueItem) => {
+    if (!confirm(`Post "${x.title}" now instead of ${stamp(new Date(x.at))}? The other posts keep their times.`)) return;
+    run(async () => setMsg(await postNow(x.id)));
   };
 
   const planGaps = plan.map((p, i) => (i ? (p.at.getTime() - plan[i - 1].at.getTime()) / 1000 : 0));
@@ -323,7 +327,10 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
                 <span className="muted small">{x.accounts.map((a) => `@${a}`).join(", ")} · {x.kinds.join(" + ")}</span>
                 {x.status === "scheduled" ? (
                   <>
-                    <span className="badge violet">Scheduled</span>
+                    {mounted && new Date(x.at).getTime() <= Date.now() + 60_000
+                      ? <span className="badge amber">Posting soon</span>
+                      : <span className="badge violet">Scheduled</span>}
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => override(x)} title="Post this one now instead of at its scheduled time">Post now</button>
                     <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => cancel([x.id])}>Cancel</button>
                   </>
                 ) : x.status === "skipped" ? <span className="badge red" title={x.result}>Skipped</span>

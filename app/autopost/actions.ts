@@ -79,6 +79,16 @@ export async function retimeQueue(items: { id: string; at: string }[]): Promise<
   return { ok: `New times for ${data as number} post${data === 1 ? "" : "s"}.` };
 }
 
+/** Override: one waiting post goes out now instead of at its time (the 2-minute timer picks it up). Other posts keep their times. */
+export async function postNow(id: string): Promise<AutoPostState> {
+  if (!UUID.test(id)) return { error: "Unknown post." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("auto_post_retime", { p_items: [{ id, at: new Date().toISOString() }] });
+  if (error) return { error: error.message };
+  revalidatePath("/autopost");
+  return data ? { ok: "Posting now. It goes out within 2 minutes." } : { error: "That post isn't waiting any more." };
+}
+
 /** Cancels waiting posts; their videos go back to unclaimed. */
 export async function unscheduleQueue(ids: string[]): Promise<AutoPostState> {
   const supabase = await createClient();
