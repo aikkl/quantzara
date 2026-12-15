@@ -8,7 +8,7 @@ import Dashboard from "./Dashboard";
 import "./landing.css";
 
 // The home page still shows the original five styles, numbered 01 to 05.
-const HOME_LANES = LANES.filter((l) => l.id !== "rihan" && l.id !== "founderx")
+const HOME_LANES = LANES.filter((l) => l.id !== "rihan" && l.id !== "founderx" && l.id !== "foundersoft")
   .map((l, i) => ({ ...l, num: String(i + 1).padStart(2, "0") }));
 
 const REASONS = [

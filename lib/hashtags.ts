@@ -1,6 +1,6 @@
 import type { Category } from "./types";
 
-// 60 hashtags per content style (420 total). The first 5 of each list are that style's defaults.
+// 60 hashtags per content style (480 total). The first 5 of each list are that style's defaults.
 export const HASHTAGS: Record<Category, string[]> = {
   rihan: [
     "#rihan", "#fyp", "#foryou", "#viral", "#explore",
@@ -18,6 +18,20 @@ export const HASHTAGS: Record<Category, string[]> = {
   ],
   founderx: [
     "#founderx", "#founderstories", "#startup", "#entrepreneur", "#founder",
+    "#startuplife", "#entrepreneurship", "#founderlife", "#startupstory", "#businessstory",
+    "#techfounder", "#siliconvalley", "#startupfounder", "#buildinpublic", "#bootstrapped",
+    "#venturecapital", "#startupadvice", "#entrepreneurmindset", "#businesstips", "#successstory",
+    "#elonmusk", "#markzuckerberg", "#billgates", "#stevejobs", "#jeffbezos",
+    "#jensenhuang", "#samaltman", "#brianchesky", "#evanspiegel", "#jackma",
+    "#techhistory", "#startuphistory", "#garagestartup", "#dormroomstartup", "#howitstarted",
+    "#beforetheywerefamous", "#youngfounders", "#unicorn", "#unicornstartup", "#tech",
+    "#business", "#motivation", "#entrepreneurmotivation", "#successmindset", "#hustle",
+    "#grind", "#ceo", "#ceolife", "#leadership", "#innovation",
+    "#productmarketfit", "#pivot", "#ycombinator", "#founderadvice", "#startuptips",
+    "#businessmindset", "#smallbusiness", "#sidehustle", "#buildabusiness", "#foundermindset",
+  ],
+  foundersoft: [
+    "#foundersoft", "#founderstories", "#startup", "#entrepreneur", "#founder",
     "#startuplife", "#entrepreneurship", "#founderlife", "#startupstory", "#businessstory",
     "#techfounder", "#siliconvalley", "#startupfounder", "#buildinpublic", "#bootstrapped",
     "#venturecapital", "#startupadvice", "#entrepreneurmindset", "#businesstips", "#successstory",

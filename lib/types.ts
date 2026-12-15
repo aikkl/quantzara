@@ -1,6 +1,6 @@
 export type Role = "distributor" | "admin";
 export type ProfileStatus = "pending" | "approved" | "rejected";
-export type Category = "rihan" | "founderx" | "anime" | "pro" | "languages" | "traders" | "tradezara";
+export type Category = "rihan" | "founderx" | "foundersoft" | "anime" | "pro" | "languages" | "traders" | "tradezara";
 export type Platform = "tiktok" | "instagram" | "youtube" | "x" | "facebook" | "other";
 export type PostStatus = "submitted" | "verified" | "rejected";
 
