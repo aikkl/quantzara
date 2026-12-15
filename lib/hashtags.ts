@@ -1,6 +1,6 @@
 import type { Category } from "./types";
 
-// 60 hashtags per content style (480 total). The first 5 of each list are that style's defaults.
+// 60 hashtags per content style (540 total). The first 5 of each list are that style's defaults.
 export const HASHTAGS: Record<Category, string[]> = {
   rihan: [
     "#rihan", "#fyp", "#foryou", "#viral", "#explore",
@@ -43,6 +43,20 @@ export const HASHTAGS: Record<Category, string[]> = {
     "#grind", "#ceo", "#ceolife", "#leadership", "#innovation",
     "#productmarketfit", "#pivot", "#ycombinator", "#founderadvice", "#startuptips",
     "#businessmindset", "#smallbusiness", "#sidehustle", "#buildabusiness", "#foundermindset",
+  ],
+  zerosix: [
+    "#zerosix", "#ict", "#anime", "#ictconcepts", "#daytrading",
+    "#zerosixtrades", "#innercircletrader", "#smartmoneyconcepts", "#smc", "#tradingtips",
+    "#forextrading", "#futurestrading", "#nq", "#es", "#nasdaq",
+    "#orderblock", "#fairvaluegap", "#fvg", "#liquidity", "#marketstructure",
+    "#ote", "#powerof3", "#bpr", "#rejectionblock", "#smtdivergence",
+    "#tradingeducation", "#learntotrade", "#tradingstrategy", "#priceaction", "#chartanalysis",
+    "#animegirl", "#animeart", "#animetok", "#weeb", "#otaku",
+    "#japanesetrader", "#japan", "#trader", "#traderlife", "#tradingview",
+    "#forex", "#futures", "#stocks", "#investing", "#scalping",
+    "#trading", "#tradingmindset", "#tradingpsychology", "#propfirm", "#fundedtrader",
+    "#tradinglessons", "#ictmentorship", "#killzone", "#silverbullet", "#mss",
+    "#reels", "#explore", "#fyp", "#viral", "#trendingreels",
   ],
   anime: [
     "#animetrading", "#tradingtok", "#futuresfour", "#learnwithanime", "#tradezara",
