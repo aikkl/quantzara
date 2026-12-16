@@ -21,7 +21,7 @@ export default function LoginPage() {
     });
     setBusy(false);
     if (error) return setMsg({ ok: false, text: error.message });
-    router.push("/catalog");
+    router.push("/");
     router.refresh();
   }
 

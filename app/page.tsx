@@ -5,6 +5,7 @@ import ProcessDemo from "@/components/ProcessDemo";
 import { LANES } from "@/lib/lanes";
 import { getSession } from "@/lib/supabase/server";
 import Dashboard from "./Dashboard";
+import Workspaces from "./Workspaces";
 import "./landing.css";
 
 // The home page still shows the original five styles, numbered 01 to 05.
@@ -21,6 +22,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
   const { supabase, user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   if (user && profile && approved && !(await searchParams).tour) {
+    // Admins pick a workspace (Social media or Manga); distributors go straight to their dashboard.
+    if (profile.role === "admin") return <Workspaces profile={profile} />;
     return <Dashboard supabase={supabase} userId={user.id} profile={profile} />;
   }
   const primary = !user

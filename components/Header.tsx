@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
+import "@/app/workspaces.css";
 
-export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" | "manhwa" }) {
+type Active = "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" | "manhwa" | "manga" | "manga-live";
+
+// workspace: "social" (default) shows the posting tabs, "manga" the manga tabs, "none" no tabs (the chooser).
+export default async function Header({ active, workspace = "social" }: { active?: Active; workspace?: "social" | "manga" | "none" }) {
   const { user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   const cur = (k: string) => (active === k ? "page" : undefined);
+  const isAdmin = profile?.role === "admin";
 
   return (
     <header className="topbar">
@@ -14,7 +19,22 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
         <span>QuantZara</span>
       </Link>
 
-      {approved && (
+      {isAdmin && workspace !== "none" && (
+        <nav className="ws-switch" aria-label="Workspace">
+          <Link href="/social" aria-current={workspace === "social" ? "page" : undefined}>Social</Link>
+          <Link href="/manga" aria-current={workspace === "manga" ? "page" : undefined}>Manga</Link>
+        </nav>
+      )}
+
+      {isAdmin && workspace === "manga" && (
+        <nav className="nav" aria-label="Manga">
+          <Link href="/manga" aria-current={cur("manga")}>3D reader</Link>
+          <Link href="/manga/live" aria-current={cur("manga-live")}>Live pages</Link>
+          <Link href="/manhwa" aria-current={cur("manhwa")}>Painted pages</Link>
+        </nav>
+      )}
+
+      {approved && workspace === "social" && (
         <nav className="nav" aria-label="Portal">
           <Link href="/catalog" aria-current={cur("catalog")}>Catalog</Link>
           <Link href="/my" aria-current={cur("my")}>My posts</Link>
@@ -25,7 +45,6 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
           {profile?.role === "admin" && <Link href="/creation" aria-current={cur("creation")}>Zara Creation</Link>}
           {profile?.role === "admin" && <Link href="/portal" aria-current={cur("portal")}>Portal Creation</Link>}
           <Link href="/autopost" aria-current={cur("autopost")}>Auto post</Link>
-          {profile?.role === "admin" && <Link href="/manhwa" aria-current={cur("manhwa")}>Manhwa</Link>}
         </nav>
       )}
 

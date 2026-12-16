@@ -1,0 +1,25 @@
+/* Workspace chooser (home, admins) */
+.ws-main { padding-top: 56px; padding-bottom: 80px; }
+.ws-main h1 { margin: 0 0 28px; font-size: clamp(1.8rem, 3.4vw, 2.6rem); }
+.ws-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 900px; }
+.ws-card {
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line-3); border-radius: 14px; background: var(--card-surface);
+  color: var(--text); text-decoration: none; transition: border-color .15s, transform .15s;
+}
+.ws-card:hover { border-color: var(--accent-line); transform: translateY(-2px); }
+.ws-card img { width: 100%; height: 240px; object-fit: contain; object-position: center bottom; background: var(--surface-2); }
+.ws-card img.cover { object-fit: cover; object-position: center 30%; }
+.ws-card > div { padding: 18px 20px 22px; }
+.ws-card h2 { margin: 0 0 4px; font-size: 1.35rem; }
+.ws-card p { margin: 0; }
+@media (max-width: 640px) { .ws-grid { grid-template-columns: 1fr; } }
+
+/* Workspace switch in the top bar */
+.ws-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line-3); border-radius: 9px; background: var(--surface-2); }
+.ws-switch a { padding: 4px 10px; border-radius: 6px; font-size: .78rem; font-weight: 600; color: var(--text-3); text-decoration: none; }
+.ws-switch a[aria-current="page"] { color: var(--text); background: var(--surface-4); }
+
+/* Manga workspace: the reader fills the page under the top bar */
+.manga-frame-wrap { height: calc(100vh - 57px); }
+.manga-frame { display: block; width: 100%; height: 100%; border: 0; background: #e9e6e0; }

@@ -1,0 +1,37 @@
+// Shared skies and colour grades (one dominant hue per panel, from the style study).
+export const SKY = {
+  sunrise: { top: '#2a2440', mid: '#f0a050', bot: '#3a2a2a', sun: [0, 0.07, -1], sunCol: '#ffc070', clouds: 0.62, cloudCol: '#f8c890', cloudShade: '#6a4a5a', sunSize: 0.003 },
+  morning: { top: '#6a8ab0', mid: '#f0d8b0', bot: '#5a6a5a', sun: [0.6, 0.15, -1], sunCol: '#ffe0a0', clouds: 0.45, cloudCol: '#fff4e0', cloudShade: '#9aa0b0', sunSize: 0.002 },
+  overcast: { top: '#6a6460', mid: '#c0aa90', bot: '#4a4038', sun: [0.3, 0.4, -1], sunCol: '#e0c090', clouds: 0.8, cloudCol: '#d8c8b0', cloudShade: '#6a5a50' },
+  dusk: { top: '#1a1a2a', mid: '#6a5050', bot: '#1a1418', sun: [-0.5, 0.05, -1], sunCol: '#c07050', clouds: 0.5, cloudCol: '#8a6a6a', cloudShade: '#2a2028' },
+  duskBlue: { top: '#0e1424', mid: '#3a4a6a', bot: '#141a24', sun: [0.4, 0.1, -1], sunCol: '#7a8aaa', clouds: 0.55, cloudCol: '#5a6a8a', cloudShade: '#1a2030', stars: 0.4 },
+  storm: { top: '#141414', mid: '#3a3a34', bot: '#1a1a18', sun: [0, 0.3, -1], sunCol: '#5a5a50', clouds: 0.9, cloudCol: '#4a4a44', cloudShade: '#121212' },
+  sunset: { top: '#2a1a3a', mid: '#ff8a3a', bot: '#3a2030', sun: [0.35, 0.03, -1], sunCol: '#ffb050', clouds: 0.55, cloudCol: '#ff9a5a', cloudShade: '#5a2a4a', sunSize: 0.004 },
+  night: { top: '#04060e', mid: '#1a2440', bot: '#06080e', sun: [-0.4, 0.45, -1], sunCol: '#6a80b0', clouds: 0.3, cloudCol: '#3a4a6a', cloudShade: '#0a0e18', stars: 1, moon: true, sunSize: 0.0016 },
+  blood: { top: '#140406', mid: '#8a1a14', bot: '#1a0404', sun: [0, 0.1, -1], sunCol: '#ff4020', clouds: 0.7, cloudCol: '#a02a1a', cloudShade: '#2a0606' },
+  grey: { top: '#4a4e54', mid: '#9aa0a4', bot: '#3a3e42', sun: [0.2, 0.4, -1], sunCol: '#c0c4c8', clouds: 0.7, cloudCol: '#c8ccd0', cloudShade: '#5a5e64' },
+  noon: { top: '#3a6aa0', mid: '#c8d8e0', bot: '#5a6a5a', sun: [0.3, 0.6, -1], sunCol: '#fff0d0', clouds: 0.5, cloudCol: '#ffffff', cloudShade: '#8a9ab0' },
+};
+
+export const LOOK = {
+  sunrise:    { grade: '#ffb060', gradeAmt: 0.32, light: [0.2, 0.5, -1], rim: '#ffd890', rimAmt: 1.0, fog: '#d89a68', fogNear: 60, fogFar: 600, shade: 0.4 },
+  dust:       { grade: '#c8a070', gradeAmt: 0.4, light: [0.5, 0.8, 0.3], rim: '#ffe0b0', fog: '#a08a70', fogNear: 30, fogFar: 160, shade: 0.4 },
+  morning:    { grade: '#ffe0b0', gradeAmt: 0.2, light: [0.6, 0.6, 0.5], rim: '#fff0d0', fog: '#c8c8c0', fogNear: 30, fogFar: 260, shade: 0.45 },
+  warmShop:   { grade: '#d89050', gradeAmt: 0.42, light: [0.7, 0.6, 0.5], rim: '#ffb060', fog: '#2a1c14', fogNear: 8, fogFar: 26, shade: 0.3 },
+  alleyDusk:  { grade: '#a08a7a', gradeAmt: 0.45, light: [-0.5, 0.6, 0.6], rim: '#ffb080', fog: '#2a2026', fogNear: 10, fogFar: 50, shade: 0.32 },
+  forestDim:  { grade: '#8a9a7a', gradeAmt: 0.42, light: [0.6, 0.6, 0.6], rim: '#e0d8b0', fog: '#2a2a26', fogNear: 10, fogFar: 60, shade: 0.36 },
+  storm:      { grade: '#a09070', gradeAmt: 0.5, light: [0.5, 0.7, 0.6], rim: '#f0e0c0', fog: '#2a2a26', fogNear: 15, fogFar: 80, shade: 0.33 },
+  nightBlue:  { grade: '#6a80b0', gradeAmt: 0.55, light: [0.4, 0.7, 0.6], rim: '#a8c0ff', fog: '#141a28', fogNear: 10, fogFar: 60, shade: 0.33 },
+  sunset:     { grade: '#ff9a50', gradeAmt: 0.3, light: [0.35, 0.3, -1], rim: '#ffb060', rimAmt: 1.2, fog: '#8a4a50', fogNear: 40, fogFar: 500, shade: 0.33 },
+  palace:     { grade: '#d8c8a0', gradeAmt: 0.3, light: [0.3, 0.8, 0.5], rim: '#ffe8b0', fog: '#120e14', fogNear: 20, fogFar: 90, shade: 0.35 },
+  darkChamber:{ grade: '#8a7a9a', gradeAmt: 0.45, light: [-0.6, 0.5, 0.4], rim: '#c8a870', fog: '#08070a', fogNear: 6, fogFar: 22, shade: 0.25 },
+  night:      { grade: '#5a78b0', gradeAmt: 0.55, light: [-0.4, 0.6, -0.6], rim: '#b8d0ff', rimAmt: 1.1, fog: '#0a0e18', fogNear: 20, fogFar: 200, shade: 0.3 },
+  nightForest:{ grade: '#4a5a7a', gradeAmt: 0.5, light: [0.6, 0.5, 0.5], rim: '#ff9a40', rimAmt: 1.0, fog: '#06080c', fogNear: 6, fogFar: 40, shade: 0.25 },
+  chest:      { grade: '#b09070', gradeAmt: 0.5, light: [0.4, 0.8, -0.2], rim: '#a080ff', rimAmt: 0.7, fog: '#0a0806', fogNear: 5, fogFar: 14, shade: 0.28 },
+  fire:       { grade: '#ff6a30', gradeAmt: 0.45, light: [0.4, 0.5, 0.6], rim: '#ff8a30', rimAmt: 1.3, fog: '#2a0e08', fogNear: 15, fogFar: 120, shade: 0.28 },
+  blood:      { grade: '#e03a2a', gradeAmt: 0.55, light: [0.3, 0.6, 0.6], rim: '#ff4020', rimAmt: 1.2, fog: '#1a0404', fogNear: 10, fogFar: 90, shade: 0.25 },
+  sickly:     { grade: '#8ad0a0', gradeAmt: 0.55, light: [0.6, 0.5, 0.5], rim: '#d0ff90', fog: '#0e1a12', fogNear: 8, fogFar: 60, shade: 0.28 },
+  grey:       { grade: '#b0b4b8', gradeAmt: 0.45, light: [0.4, 0.7, 0.6], rim: '#e8ecf0', fog: '#5a5e64', fogNear: 20, fogFar: 160, shade: 0.38 },
+  noon:       { grade: '#f0e8d0', gradeAmt: 0.15, light: [0.4, 0.9, 0.4], rim: '#ffffff', fog: '#b8c8d0', fogNear: 40, fogFar: 400, shade: 0.45 },
+  system:     { grade: '#60b0ff', gradeAmt: 0.55, light: [0.3, 0.6, 0.6], rim: '#7fd0ff', rimAmt: 1.4, fog: '#06101e', fogNear: 8, fogFar: 50, shade: 0.28 },
+};

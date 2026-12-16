@@ -33,7 +33,7 @@ export default async function ManhwaPage() {
 
   return (
     <>
-      <Header active="manhwa" />
+      <Header workspace="manga" active="manhwa" />
       <main className="manhwa-main">
         <div className="manhwa-intro">
           <p className="eyebrow">Manhwa</p>
