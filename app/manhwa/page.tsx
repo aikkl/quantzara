@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import { r2DownloadUrl, r2List } from "@/lib/storage";
 import { MANHWA_PREFIX, MANHWA_SERIES, chapterTitle, parseManhwaPath } from "@/lib/manhwa";
 import { requireAdmin } from "@/lib/supabase/server";
+import { mangaBySlug } from "@/lib/mangas";
 import ManhwaUpload from "./ManhwaUpload";
 import "../portal/portal.css";
 import "./manhwa.css";
@@ -33,7 +34,7 @@ export default async function ManhwaPage() {
 
   return (
     <>
-      <Header workspace="manga" active="manhwa" />
+      <Header workspace="manga" active="manhwa" manga={mangaBySlug("seven-houses-of-arya")} />
       <main className="manhwa-main">
         <div className="manhwa-intro">
           <p className="eyebrow">Manhwa</p>

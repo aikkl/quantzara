@@ -2,11 +2,13 @@ import Link from "next/link";
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import "@/app/workspaces.css";
+import type { Manga } from "@/lib/mangas";
 
-type Active = "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" | "manhwa" | "manga" | "manga-live";
+type Active = "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" | "manhwa" | "manga" | "manga-reader" | "manga-live";
 
 // workspace: "social" (default) shows the posting tabs, "manga" the manga tabs, "none" no tabs (the chooser).
-export default async function Header({ active, workspace = "social" }: { active?: Active; workspace?: "social" | "manga" | "none" }) {
+// manga: the manga being read, for its own tabs next to Library.
+export default async function Header({ active, workspace = "social", manga }: { active?: Active; workspace?: "social" | "manga" | "none"; manga?: Manga }) {
   const { user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   const cur = (k: string) => (active === k ? "page" : undefined);
@@ -28,9 +30,11 @@ export default async function Header({ active, workspace = "social" }: { active?
 
       {isAdmin && workspace === "manga" && (
         <nav className="nav" aria-label="Manga">
-          <Link href="/manga" aria-current={cur("manga")}>3D reader</Link>
-          <Link href="/manga/live" aria-current={cur("manga-live")}>Live pages</Link>
-          <Link href="/manhwa" aria-current={cur("manhwa")}>Painted pages</Link>
+          <Link href="/manga" aria-current={cur("manga")}>Library</Link>
+          {manga && <span className="nav-sep" aria-hidden="true">/</span>}
+          {manga && <Link href={`/manga/${manga.slug}`} aria-current={cur("manga-reader")}>{manga.title}</Link>}
+          {manga?.live && <Link href={`/manga/${manga.slug}/live`} aria-current={cur("manga-live")}>Live pages</Link>}
+          {manga?.painted && <Link href={manga.painted} aria-current={cur("manhwa")}>Painted pages</Link>}
         </nav>
       )}
 

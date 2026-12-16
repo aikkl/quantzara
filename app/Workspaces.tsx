@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import type { Profile } from "@/lib/types";
+import { MANGAS, mangaFile } from "@/lib/mangas";
 import "./workspaces.css";
 
 // After login (admins): pick a workspace.
@@ -23,10 +24,10 @@ export default function Workspaces({ profile }: { profile: Profile }) {
           </Link>
           <Link className="ws-card" href="/manga">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="cover" src="/manga/reader/live/ch01_p05_top.jpg" alt="" />
+            <img className="cover" src={mangaFile(MANGAS[0], MANGAS[0].cover)} alt="" />
             <div>
               <h2>Manga</h2>
-              <p className="muted small">The Seven Houses of Arya: 3D reader, live pages, painted pages.</p>
+              <p className="muted small">The manga library: {MANGAS.length} series so far.</p>
             </div>
           </Link>
         </div>

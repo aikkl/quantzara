@@ -23,3 +23,10 @@
 /* Manga workspace: the reader fills the page under the top bar */
 .manga-frame-wrap { height: calc(100vh - 57px); }
 .manga-frame { display: block; width: 100%; height: 100%; border: 0; background: #e9e6e0; }
+
+/* Manga library */
+.manga-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+.manga-card img.cover { height: 300px; }
+.manga-card h2 { font-size: 1.1rem; }
+.manga-meta { margin-top: 8px !important; color: var(--text-4); }
+.nav-sep { align-self: center; color: var(--text-4); padding: 0 2px; }
