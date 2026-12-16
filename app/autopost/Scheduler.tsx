@@ -11,7 +11,7 @@ export type QueueItem = {
   result: string; accounts: string[]; kinds: string[]; posted: "done" | "error" | "posting" | null; url: string | null;
 };
 type Plan = { video: PickVideo; at: Date }[];
-type Gaps = { min: number; typ: number; max: number; daily?: boolean }; // minutes
+type Gaps = { min: number; typ: number; max: number; daily?: boolean; from?: number; to?: number }; // minutes; from/to: daily window, minutes after midnight
 
 const CAPTIONS: { id: PostOptions["captionStyle"]; label: string }[] = [
   { id: "full", label: "Caption + the video's hashtags" },
@@ -25,8 +25,9 @@ const PRESETS: { label: string; g: Gaps }[] = [
   { label: "About every 8 h", g: { min: 300, typ: 480, max: 720 } },
   { label: "About once a day", g: { min: 960, typ: 1440, max: 1920 } },
   { label: "One a day, random time", g: { min: 0, typ: 0, max: 0, daily: true } },
+  { label: "One a day, morning", g: { min: 0, typ: 0, max: 0, daily: true, from: 7 * 60, to: 11 * 60 } },
 ];
-// "One a day": every post on its own day, at a random second between these local times.
+// "One a day": every post on its own day, at a random second between these local times ("morning" narrows them).
 const DAY_FROM = 9 * 60, DAY_TO = 21 * 60 + 30; // minutes after midnight
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -37,6 +38,7 @@ const span = (sec: number) => {
 const stamp = (d: Date) => d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
 const toLocalInput = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 const hm = (min: number) => ({ h: Math.floor(min / 60), m: min % 60 });
+const clock = (min: number) => `${Math.floor(min / 60)}:${two(min % 60)}`;
 
 /** A human-looking gap in seconds: mostly near the typical gap, sometimes much shorter or longer, never outside min..max. */
 function humanGap(g: Gaps) {
@@ -57,15 +59,15 @@ function shuffle<T>(a: T[]) {
   return b;
 }
 /** One post per day from start's day (or the next day when it is too late), each at a random time of day. */
-function dailyTimes(n: number, start: Date) {
+function dailyTimes(n: number, start: Date, from = DAY_FROM, to = DAY_TO) {
   const out: Date[] = [];
   const day = new Date(start); day.setHours(0, 0, 0, 0);
   const earliest = start.getHours() * 60 + start.getMinutes() + 15;
-  if (earliest > DAY_TO - 30) day.setDate(day.getDate() + 1);
+  if (earliest > to - 30) day.setDate(day.getDate() + 1);
   for (let i = 0; i < n; i++) {
     const sameDay = day.toDateString() === start.toDateString();
-    const lo = sameDay ? Math.max(DAY_FROM, earliest) : DAY_FROM;
-    const t = new Date(day.getTime() + Math.round((lo + Math.random() * (DAY_TO - lo)) * 60) * 1000);
+    const lo = sameDay ? Math.max(from, earliest) : from;
+    const t = new Date(day.getTime() + Math.round((lo + Math.random() * (to - lo)) * 60) * 1000);
     t.setSeconds(Math.floor(Math.random() * 60));
     out.push(t);
     day.setDate(day.getDate() + 1);
@@ -74,7 +76,7 @@ function dailyTimes(n: number, start: Date) {
 }
 /** Times for n posts: the first a few random minutes after start, then human gaps. */
 function times(n: number, start: Date, g: Gaps) {
-  if (g.daily) return dailyTimes(n, start);
+  if (g.daily) return dailyTimes(n, start, g.from, g.to);
   const out: Date[] = [];
   let t = start.getTime() + (2 * 60 + Math.floor(Math.random() * 13 * 60)) * 1000;
   for (let i = 0; i < n; i++) { if (i) t += humanGap(g) * 1000; out.push(new Date(t)); }
@@ -249,7 +251,7 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
         <h2 className="sc-h"><span className="sc-n">3</span> Timing</h2>
         <div className="ap-chips">
           {PRESETS.map((p) => (
-            <button key={p.label} type="button" className={`ap-chip ${!!gaps.daily === !!p.g.daily && gaps.min === p.g.min && gaps.typ === p.g.typ && gaps.max === p.g.max ? "on" : ""}`} onClick={() => setGaps(p.g)}>{p.label}</button>
+            <button key={p.label} type="button" className={`ap-chip ${!!gaps.daily === !!p.g.daily && gaps.min === p.g.min && gaps.typ === p.g.typ && gaps.max === p.g.max && gaps.from === p.g.from && gaps.to === p.g.to ? "on" : ""}`} onClick={() => setGaps(p.g)}>{p.label}</button>
           ))}
         </div>
         <div className="sc-gaps">
@@ -268,7 +270,7 @@ export function Scheduler({ category, catalogTitle, accounts, videos, queue }: {
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           {gaps.daily
-            ? "Each video gets its own day, starting with the first post's day, at a random time between 9:00 and 21:30 (your time), to the second."
+            ? `Each video gets its own day, starting with the first post's day, at a random time between ${clock(gaps.from ?? DAY_FROM)} and ${clock(gaps.to ?? DAY_TO)} (your time), to the second.`
             : "Most gaps land near the usual gap; some are much shorter or longer, anywhere between the shortest and longest, to the second."}
           {" "}The order of the videos is shuffled too.{!start && waiting.length ? " New posts start after the ones already scheduled." : ""}
         </p>
