@@ -1,5 +1,5 @@
 import "server-only";
-import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -91,6 +91,18 @@ export async function removeObjects(supabase: SupabaseClient, bucket: Bucket, pa
   const { data } = await supabase.storage.from(bucket).remove(paths);
   const removed = new Set((data ?? []).map((o) => o.name));
   return paths.filter((p) => removed.has(p));
+}
+
+/** Every object key in R2 under `prefix`. */
+export async function r2List(bucket: Bucket, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const res = await r2().send(new ListObjectsV2Command({ Bucket: r2Bucket(bucket), Prefix: prefix, ContinuationToken: token }));
+    for (const o of res.Contents ?? []) if (o.Key) keys.push(o.Key);
+    token = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (token);
+  return keys;
 }
 
 export async function r2Exists(bucket: Bucket, path: string): Promise<boolean> {
