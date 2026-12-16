@@ -21,11 +21,11 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
           <Link href="/accounts" aria-current={cur("accounts")}>Linked accounts</Link>
           {profile?.role === "admin" && <Link href="/admin" aria-current={cur("admin")}>Admin</Link>}
           {profile?.role === "admin" && <Link href="/music" aria-current={cur("music")}>Background Music</Link>}
-          {profile?.role === "admin" && <Link href="/manhwa" aria-current={cur("manhwa")}>Manhwa</Link>}
           {profile?.role === "admin" && <Link href="/studio" aria-current={cur("studio")}>Studio</Link>}
           {profile?.role === "admin" && <Link href="/creation" aria-current={cur("creation")}>Zara Creation</Link>}
           {profile?.role === "admin" && <Link href="/portal" aria-current={cur("portal")}>Portal Creation</Link>}
           <Link href="/autopost" aria-current={cur("autopost")}>Auto post</Link>
+          {profile?.role === "admin" && <Link href="/manhwa" aria-current={cur("manhwa")}>Manhwa</Link>}
         </nav>
       )}
 
