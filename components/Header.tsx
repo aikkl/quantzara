@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 
-export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" }) {
+export default async function Header({ active }: { active?: "catalog" | "my" | "admin" | "accounts" | "creation" | "portal" | "studio" | "music" | "autopost" | "manhwa" }) {
   const { user, profile } = await getSession();
   const approved = profile && (profile.status === "approved" || profile.role === "admin");
   const cur = (k: string) => (active === k ? "page" : undefined);
@@ -21,6 +21,7 @@ export default async function Header({ active }: { active?: "catalog" | "my" | "
           <Link href="/accounts" aria-current={cur("accounts")}>Linked accounts</Link>
           {profile?.role === "admin" && <Link href="/admin" aria-current={cur("admin")}>Admin</Link>}
           {profile?.role === "admin" && <Link href="/music" aria-current={cur("music")}>Background Music</Link>}
+          {profile?.role === "admin" && <Link href="/manhwa" aria-current={cur("manhwa")}>Manhwa</Link>}
           {profile?.role === "admin" && <Link href="/studio" aria-current={cur("studio")}>Studio</Link>}
           {profile?.role === "admin" && <Link href="/creation" aria-current={cur("creation")}>Zara Creation</Link>}
           {profile?.role === "admin" && <Link href="/portal" aria-current={cur("portal")}>Portal Creation</Link>}
