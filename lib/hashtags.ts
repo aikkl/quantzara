@@ -1,6 +1,6 @@
 import type { Category } from "./types";
 
-// 60 hashtags per content style (540 total). The first 5 of each list are that style's defaults.
+// 60 hashtags per content style (600 total). The first 5 of each list are that style's defaults.
 export const HASHTAGS: Record<Category, string[]> = {
   rihan: [
     "#rihan", "#fyp", "#foryou", "#viral", "#explore",
@@ -99,6 +99,20 @@ export const HASHTAGS: Record<Category, string[]> = {
     "#주식", "#코인", "#трейдинг", "#биржа", "#股票",
     "#期货", "#交易", "#tradingmexico", "#tradingcolombia", "#tradingargentina",
     "#tradingespaña", "#tradingportugal", "#tradingnederland", "#tradingarabic", "#tradingturkey",
+  ],
+  founderquant: [
+    "#founderquant", "#traders", "#trading", "#tradingstories", "#hedgefund",
+    "#famoustraders", "#traderstories", "#wallstreet", "#stockmarket", "#investing",
+    "#daytrading", "#forex", "#futures", "#stocks", "#finance",
+    "#georgesoros", "#jesselivermore", "#jimsimons", "#michaelburry", "#druckenmiller",
+    "#edseykota", "#richarddennis", "#turtletraders", "#lindaraschke", "#nicolasdarvas",
+    "#paultudorjones", "#quant", "#quanttrading", "#propfirm", "#markets",
+    "#tradingpsychology", "#tradingmindset", "#riskmanagement", "#trendfollowing", "#macro",
+    "#money", "#wealth", "#entrepreneur", "#founders", "#success",
+    "#motivation", "#mindset", "#business", "#legend", "#biography",
+    "#storytime", "#history", "#bigshort", "#renaissance", "#billionaire",
+    "#traderlife", "#tradingview", "#learntotrade", "#tradingeducation", "#investor",
+    "#reels", "#explore", "#fyp", "#viral", "#trendingreels",
   ],
   traders: [
     "#tradinglegends", "#traderstory", "#marketwizards", "#tradinghistory", "#famoustraders",

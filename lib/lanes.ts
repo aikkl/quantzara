@@ -9,8 +9,9 @@ export const LANES: { id: Category; num: string; title: string; kicker: string; 
   { id: "anime", num: "05", title: "Futures Four", kicker: "Anime", blurb: "Akane, Hina, Shion and Toki teach trading the anime way.", art: "/assets/anime/akane-wave.webp" },
   { id: "pro", num: "06", title: "Pro Desk", kicker: "Professional trading", blurb: "No-hype breakdowns of the concepts real traders use.", art: "/assets/host/pose-pointing.webp" },
   { id: "languages", num: "07", title: "Global Channels", kicker: "Different languages", blurb: "The same lessons, rebuilt for other languages.", art: "/assets/host/pose-open-hands.webp" },
-  { id: "traders", num: "08", title: "Trader Stories", kicker: "Different traders", blurb: "Wins, blowups and lessons from famous traders.", art: "/assets/host/pose-thinking.webp" },
-  { id: "tradezara", num: "09", title: "TradeZara", kicker: "Main page and funnels", blurb: "Product videos that send viewers to TradeZara.", art: "/assets/host/pose-thumbs-up.webp" },
+  { id: "founderquant", num: "08", title: "FounderQuant", kicker: "@founderquant", blurb: "Trader stories for @founderquant: the founders behind trading's biggest firms.", art: "/assets/host/pose-arms-crossed.webp" },
+  { id: "traders", num: "09", title: "Trader Stories", kicker: "Different traders", blurb: "Wins, blowups and lessons from famous traders.", art: "/assets/host/pose-thinking.webp" },
+  { id: "tradezara", num: "10", title: "TradeZara", kicker: "Main page and funnels", blurb: "Product videos that send viewers to TradeZara.", art: "/assets/host/pose-thumbs-up.webp" },
 ];
 
 export const laneById = (id: Category) => LANES.find((l) => l.id === id)!;
