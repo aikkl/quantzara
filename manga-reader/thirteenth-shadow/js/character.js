@@ -165,7 +165,7 @@ export const POSES = {
   lookUp:     { head: [-0.45, 0, 0], lArm: [0.0, 0, 0.12], rArm: [0.0, 0, 0.12] },
   sitKnees:   { sit: true, lLeg: [-1.7, 0, 0.12], lKnee: 2.2, rLeg: [-1.7, 0, 0.12], rKnee: 2.2, lArm: [-0.9, 0, 0.2], lElbow: -0.6, rArm: [-0.9, 0, 0.2], rElbow: -0.6, head: [-0.35, 0, 0], torso: [0.25, 0, 0] },
   sit:        { sit: true, lLeg: [-1.5, 0, 0.1], lKnee: 1.5, rLeg: [-1.5, 0, 0.1], rKnee: 1.5, lArm: [-0.4, 0, 0.1], lElbow: -0.8, rArm: [-0.4, 0, 0.1], rElbow: -0.8 },
-  kneel:      { kneel: true, lLeg: [-1.5, 0, 0.05], lKnee: 1.5, rLeg: [0.2, 0, 0.05], rKnee: 1.9, torso: [0.2, 0, 0], head: [0.35, 0, 0], rArm: [-0.4, 0, 0.1], rElbow: -0.9, lArm: [-0.4, 0, 0.1], lElbow: -1.0 },
+  kneel:      { kneel: true, lLeg: [-1.5, 0, 0.05], lKnee: 1.5, rLeg: [0.12, 0, 0.05], rKnee: 1.45, torso: [0.2, 0, 0], head: [0.35, 0, 0], rArm: [-0.4, 0, 0.1], rElbow: -0.9, lArm: [-0.4, 0, 0.1], lElbow: -1.0 },
   bow:        { torso: [0.7, 0, 0], head: [0.3, 0, 0], lArm: [-0.4, 0, 0.05], rArm: [-0.4, 0, 0.05] },
   point:      { rArm: [-1.5, -0.3, 0.1], rElbow: -0.1, lArm: [0, 0, 0.1], torso: [0.05, -0.2, 0] },
   handOnHilt: { rArm: [0.2, 0, 0.35], rElbow: -1.6, lArm: [0.0, 0, 0.12], lLeg: [0, 0, 0.15], rLeg: [0, 0, 0.15] },

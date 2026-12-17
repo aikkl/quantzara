@@ -1,18 +1,9 @@
 {
- "JIN_S0": true,
- "GUARD1": true,
- "GUARD2": true,
- "LEADER": true,
- "SON01": true,
- "SON02": true,
- "SON03": true,
- "SON04": true,
- "SON05": true,
- "SON06": true,
- "SON07": true,
- "SON08": true,
- "SON09": true,
- "SON10": true,
- "SON11": true,
- "SON12": true
+ "GUARD1": 1797548743,
+ "GUARD2": 1797548785,
+ "JIN_S0": 1797548757,
+ "LEADER": 1797548775,
+ "SON01": 1797549125,
+ "SON02": 1797549328,
+ "SON10": 1797548767
 }

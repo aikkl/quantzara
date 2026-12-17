@@ -10,6 +10,7 @@ const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".glb": "model/gltf-binary",
+  ".bin": "application/octet-stream",   // packed character meshes (their address carries a build stamp)
   ".json": "application/json; charset=utf-8",
   ".css": "text/css; charset=utf-8",
 };
@@ -27,7 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path?: 
 
   try {
     const body = await readFile(file);
-    const isImage = type.startsWith("image/") || type.startsWith("model/");   // images and 3D models cache for an hour
+    const isImage = type.startsWith("image/") || type.startsWith("model/") || type === "application/octet-stream";   // images and 3D models cache for an hour
     return new Response(body, {
       headers: { "content-type": type, "cache-control": isImage ? "private, max-age=3600" : "private, no-cache" },
     });

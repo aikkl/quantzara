@@ -1,15 +1,17 @@
 // One live 3D panel: the world set (world.js), props, rigged characters wearing their ChatGPT designs (charmat.js),
 // rain, auras, and the panel's camera. The reader renders it into the panel's rect every frame while it is on screen.
 import * as THREE from 'three';
-import { loadModel, rigModel } from './rig.js';
-import { loadAtlas, addProjection, charMaterial, outlineMaterial, addOutline } from './charmat.js';
+import { loadModel, rigModel, reach, capture, mixHand, setPose } from './rig.js';
+import { holdWeapon } from './weapons.js';
+import { loadAtlas, charMaterial, handMaterial, outlineMaterial, addOutline, faceOf, setFace, windUniforms } from './charmat.js';
+import { loadHand } from './hand.js';
 import * as WORLD from './world.js';
 import { makeMotion } from './motion.js';
 
 const deg = (d) => (d * Math.PI) / 180;
 let charIndex = null;
 async function chars() {
-  if (!charIndex) charIndex = fetch('chars/index.json').then((r) => r.json()).catch(() => ({}));
+  if (!charIndex) charIndex = fetch('chars/index.json', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
   return charIndex;
 }
 
@@ -33,6 +35,21 @@ function castOf(P) {
 // legend pages, the memory line-up and the Earth page show people as pure silhouettes
 const silhouettePanel = (P) => P.set === 'void' || P.set === 'street' || P.set === 'apartment';
 
+// cloth on the hands themselves (fist wraps)
+const WRAPS = { SON04: { wrap: '#d9d0c0' }, PIT_KING: { wrap: '#6b1f2b', wrapY: -.30 } };
+const swaps = new Map();
+// one character's head on another's outfit: the head model is moved from its own neck to the other body's neck
+function swapHead(body, head) {
+  const key = body.J.name + '+' + head.J.name;
+  if (!swaps.has(key)) {
+    const k = (body.J.chin / head.J.chin), g = head.geo.head.clone(), p = g.attributes.position, a = head.J.joints.head, b = body.J.joints.head;
+    g.attributes.position = p.clone(); const q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) q.setXYZ(i, (p.getX(i) - a[0]) * k + b[0], (p.getY(i) - a[1]) * k + b[1], (p.getZ(i) - a[2]) * k + b[2]);
+    swaps.set(key, { J: { ...body.J, name: key, hands: head.J.hands }, H: body.H, geo: { body: body.geo.body, head: g } });
+  }
+  return swaps.get(key);
+}
+
 // --- characters ---
 const _v = new THREE.Vector3();
 function groundTo(root, y) {
@@ -44,37 +61,74 @@ function groundTo(root, y) {
 }
 const silMat = new THREE.MeshBasicMaterial({ color: 0x050506, fog: false });
 
+// f: { model, pose, poseX, pos, rotY, height, face (charmat.js EXPR name or values), tint, ghost, bodyOf (wear another character's outfit) }
 async function figure(f, who, sil, outline) {
   const idx = await chars();
   const name = idx[who] ? who : (idx[f.model] ? f.model : 'SON10');
-  const model = await loadModel(`chars/${name}.glb`);
-  let mat;
-  if (sil) mat = silMat;
+  const [own, dressed, hand] = await Promise.all([loadModel(`chars/${name}.glb`, idx[name]), f.bodyOf && idx[f.bodyOf] ? loadModel(`chars/${f.bodyOf}.glb`, idx[f.bodyOf]) : null, loadHand()]);
+  const model = dressed ? swapHead(dressed, own) : own;
+  let M, sway = null;
+  if (sil) M = { body: silMat, head: silMat, hand: { L: silMat, R: silMat } };
   else {
-    const atlas = await loadAtlas(name, f.tex);
-    addProjection(model.geo, atlas.meta.rects);
-    mat = charMaterial(atlas);
+    const at = await loadAtlas(name, idx[name]), bt = dressed ? await loadAtlas(f.bodyOf, idx[f.bodyOf]) : at, o = { tint: f.tint, selfLit: f.selfLit };
+    const skin = own.J.hands, wrap = WRAPS[f.bodyOf || name];
+    const air = windUniforms(); o.air = air; sway = air;
+    M = { body: charMaterial(bt.body, o), head: charMaterial(at.head, { ...o, tint: f.headTint || f.tint, face: at.face }),
+      hand: { L: handMaterial(hand.map, skin.L, { ...o, ...wrap }), R: handMaterial(hand.map, skin.R, { ...o, ...wrap }) } };
     // memory ghosts (p15a): pale, see-through, slightly cold, no ink line
-    if (f.ghost) { mat.transparent = true; mat.opacity = f.ghost === true ? 0.32 : f.ghost; mat.depthWrite = false; mat.color?.set('#cfd8ff'); }
+    if (f.ghost) for (const m of [M.body, M.head, M.hand.L, M.hand.R]) { m.transparent = true; m.opacity = f.ghost === true ? 0.32 : f.ghost; m.depthWrite = false; m.color?.set('#cfd8ff'); }
   }
   const height = f.height || SON_HEIGHT[who] || (who === 'GUARD2' || who === 'LEADER' ? 1.9 : 1.78);
-  const root = rigModel(model, { height, pose: f.pose || 'stand', poseX: f.poseX, material: mat });
-  if (!sil && !f.ghost) addOutline(root, outline);
-  root.userData.mesh.castShadow = !sil && !f.ghost;
-  root.userData.mesh.frustumCulled = false;
+  const root = rigModel(model, { height, pose: f.pose || 'stand', poseX: f.poseX, materials: M, hand });
+  if (!sil && !f.ghost) addOutline(root, outlineMaterial({ share: outline, air: sway }));
+  for (const m of [root.userData.mesh, root.userData.head, ...Object.values(root.userData.hands).map((h) => h.userData.mesh)]) { m.castShadow = !sil && !f.ghost; m.frustumCulled = false; }
+  setFace(root, faceOf(f.face));
   const [x, y, z] = f.pos || [0, 0, 0];
   root.position.set(x, 0, z); root.rotation.y = deg(f.rotY || 0);
   const lie = f.pose === 'lie' || (f.poseX && f.poseX.lie);
   if (lie) { const a = deg(f.rotY || 0); root.position.x += Math.sin(a) * 0.52 * height; root.position.z += Math.cos(a) * 0.52 * height; }
   if (!f.float) groundTo(root, lie && y < 0.3 ? 0 : y); else root.position.y = y;
-  root.userData.f = f; root.userData.who = who; root.userData.height = height;
+  root.userData.f = f; root.userData.who = who; root.userData.height = height; root.userData.air = sway;
+  root.userData.rest = capture(root); root.userData.seed = (x * 7.31 + z * 3.17 + height * 11) % 6.283; root.userData.liveFace = { ...faceOf(f.face) };
+  if (sway) sway.uAmp.value = .011 * root.userData.H;
   return root;
+}
+
+// --- being alive: breath, balance, small head and finger movements, blinking, and cloth and hair that trail behind a move ---
+const LIFE = ['spine', 'chest', 'neck', 'head', 'clavL', 'clavR', 'upperArmL', 'upperArmR', 'foreArmL', 'foreArmR', 'handL', 'handR'];
+const _lq = new THREE.Quaternion(), _le = new THREE.Euler(), _lv = new THREE.Vector3(), _lq2 = new THREE.Quaternion();
+function live(o, t, moving) {
+  const U = o.userData, f = U.f, B = U.bones, s = U.seed, C = U.rest; if (f.dead) return;
+  if (!moving) { for (const n of LIFE) B[n].quaternion.copy(C.q[n]); }
+  const k = f.breath ?? 1, w = 1.5 + .5 * k, sin = (a, p = 0) => Math.sin(t * a + s + p), br = sin(w), b2 = sin(w, -.7), still = f.pose === 'lie' ? 0 : 1, add = (n, x, y, z) => B[n].quaternion.multiply(_lq.setFromEuler(_le.set(x, y, z)));
+  add('chest', -.011 * br * k, 0, 0); B.chest.scale.set(1 + br * .003 * k, 1 + br * .004 * k, 1 + br * .011 * k);
+  add('clavL', 0, 0, .012 * b2 * k); add('clavR', 0, 0, -.012 * b2 * k);
+  add('spine', (.006 * sin(.53) + .004 * br * k) * still, .009 * sin(.37, 1) * still, .006 * sin(.43, 2) * still);
+  add('neck', .008 * b2 * k, .008 * sin(.31, 2), 0); add('head', .009 * sin(.57, 1), .014 * sin(.29, 4), .006 * sin(.41));
+  add('upperArmL', .010 * sin(.61) * still, 0, .006 * b2); add('upperArmR', .010 * sin(.55, 2) * still, 0, -.006 * b2); add('foreArmL', -.012 * (1 + sin(.49, 1)) * still, 0, 0); add('foreArmR', -.012 * (1 + sin(.45, 3)) * still, 0, 0);
+  for (const side of ['L', 'R']) { const h = U.hands[side]; if (!h) continue; const p = moving ? h.userData.pose : C.hand[side]; if (!p) continue;   // fingers are never perfectly still
+    const g = (n, q) => { const d = .035 * sin(.8 + q * .07, q * .9 + (side === 'L' ? 2 : 0)); return [p[n][0] + (p[n][0] > 1.2 ? 0 : d), p[n][1] + (p[n][1] > 1.4 ? 0 : d * 1.3), p[n][2]]; };
+    h.userData.set({ ...p, index: g('index', 1), middle: g('middle', 2), ring: g('ring', 3), pinky: g('pinky', 4) }); h.userData.pose = p; }
+  // blink every few seconds; eyes that are nearly shut stay as they are
+  const F = U.liveFace || {}, T = 3.4 + (s % 1.7), q = (t + s * 5) % T, blink = f.noBlink || (F.blink || 0) > .8 ? 0 : q < .07 ? q / .07 : q < .20 ? 1 - (q - .07) / .13 : 0;
+  setFace(o, F, blink);
+  // cloth and hair lag behind the body
+  if (U.air) {
+    B.chest.getWorldPosition(_lv); const A = U.air; A.uTime.value = t + s;
+    if (U.prev && t > U.prevT && t - U.prevT < .2) { const dt = t - U.prevT, v = _lv.clone().sub(U.prev).divideScalar(dt); v.applyQuaternion(U.mesh.getWorldQuaternion(_lq2).invert()).divideScalar(U.s); const m = .10 * U.H, d = v.multiplyScalar(-.085); if (d.length() > m) d.setLength(m); A.uDrag.value.lerp(d, 1 - Math.exp(-dt * 9)); }
+    else if (U.prevT == null || t < U.prevT || t - U.prevT >= .2) A.uDrag.value.set(0, 0, 0);
+    U.prev = (U.prev || new THREE.Vector3()).copy(_lv); U.prevT = t;
+  }
 }
 
 // the point just in front of a figure's face (standing, sitting or lying)
 function facePoint(o, fwd = 0.09, up = 0.09) {
   o.updateMatrixWorld(true);
-  const hb = o.userData.bones.head, q = hb.getWorldQuaternion(new THREE.Quaternion()), s = (o.userData.height || 1.78) / 1.78;
+  const U = o.userData, hb = U.bones.head, q = hb.getWorldQuaternion(new THREE.Quaternion()), s = (U.height || 1.78) / 1.78, e = U.J?.face?.eye;
+  if (e) {   // the eye line as drawn on this character's own head (tools/build_char.py), a little behind the nose tip
+    const j = U.J.joints.head, k = U.mesh.getWorldScale(new THREE.Vector3()).y;
+    return hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3((e[0] - j[0]) * k, (e[1] - j[1]) * k + (up - .09) * s, (e[2] - j[2] - .014 * U.H) * k + (fwd - .09) * s).applyQuaternion(q));
+  }
   return hb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, up * s, fwd * s).applyQuaternion(q));
 }
 export function headTop(o) {
@@ -197,6 +251,19 @@ export async function buildStage(P, opts = {}) {
   const cast = castOf(P);
   const list = await Promise.all((P.figures || []).map((f, i) => figure(f, cast[i], sil && f.sil !== false, outline)));
   list.forEach((o) => figs.add(o));
+  // touch: a hand laid on someone else. f.touch = { l|r: { fig: index in this panel, bone, off: [x,y,z] in that body's frame (body heights), pole: in the toucher's frame } }
+  figs.updateMatrixWorld(true);
+  for (const o of list) {
+    const f = o.userData.f; if (!f.touch) continue;
+    const rc = { ...(f.poseX?.reach || {}) };
+    for (const [h, t] of Object.entries(f.touch)) {
+      const T = list[t.fig]; if (!T) continue;
+      const U = T.userData, mq = U.mesh.getWorldQuaternion(new THREE.Quaternion()), sc = U.mesh.getWorldScale(new THREE.Vector3()).y * U.H;
+      const to = U.bones[t.bone].getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(...(t.off || [0, 0, 0])).multiplyScalar(sc).applyQuaternion(mq));
+      rc[h] = { to: to.toArray(), pole: t.pole ? new THREE.Vector3(...t.pole).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).toArray() : undefined };
+    }
+    f.poseX = { ...(f.poseX || {}), reach: rc }; setPose(o, f.pose || 'stand', f.poseX); o.updateMatrixWorld(true); o.userData.rest = capture(o);
+  }
   const auras = [];
   if (P.set === 'void' && (P.id === 'p03a' || P.id === 'p07b')) {
     list.forEach((o, i) => {
@@ -269,6 +336,9 @@ export async function buildStage(P, opts = {}) {
     fx.add(r); rains.push(r);
   }
 
+  // weapons in hands (figure.hold), wind strength
+  const held = []; for (const o of list) { for (const h of [].concat(o.userData.f.hold || [])) if (Object.keys(o.userData.hands).length) held.push(holdWeapon(o, h, scene, reach, !sil)); if (o.userData.air) o.userData.air.uWind.value = P.wind ?? (P.set === 'courtyard' ? 1 : .45); }
+
   // action panels move when they come into view (P.motion, see motion.js)
   const motion = makeMotion(P, { scene, cam, look, list, propObjs, ground: (o, y) => { groundTo(o, y); return o.position.y; } });
 
@@ -281,12 +351,8 @@ export async function buildStage(P, opts = {}) {
       if (sky?.userData?.uTime) sky.userData.uTime.value = t;
       if (WORLD.update) WORLD.update(t);
       if (motion) motion.update(lt === undefined ? null : lt, t);
-      // breathing: a tiny chest rise on the living
-      for (const o of list) {
-        const f = o.userData.f;
-        if (f.pose === 'lie' && P.page <= 5) continue;           // the body is dead until page 6
-        const b = o.userData.bones.chest; if (b) b.scale.set(1, 1 + Math.sin(t * 1.7 + o.position.x) * 0.006, 1 + Math.sin(t * 1.7 + o.position.x) * 0.01);
-      }
+      for (const o of list) live(o, t, motion ? motion.moves(o) : false);
+      for (const h of held) h.update(t);
     },
     resize(w, h) {
       cam.aspect = w / h; cam.updateProjectionMatrix();
