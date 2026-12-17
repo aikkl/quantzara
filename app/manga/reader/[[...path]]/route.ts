@@ -9,6 +9,9 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".jpg": "image/jpeg",
   ".png": "image/png",
+  ".glb": "model/gltf-binary",
+  ".json": "application/json; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
 };
 
 export const dynamic = "force-dynamic";
@@ -24,7 +27,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path?: 
 
   try {
     const body = await readFile(file);
-    const isImage = type.startsWith("image/");
+    const isImage = type.startsWith("image/") || type.startsWith("model/");   // images and 3D models cache for an hour
     return new Response(body, {
       headers: { "content-type": type, "cache-control": isImage ? "private, max-age=3600" : "private, no-cache" },
     });

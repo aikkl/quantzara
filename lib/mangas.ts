@@ -20,6 +20,13 @@ export const MANGAS: Manga[] = [
     live: true,
     painted: "/manhwa",
   },
+  {
+    slug: "thirteenth-shadow",
+    title: "The Thirteenth Shadow",
+    blurb: "The son who never awakened wakes up with a system.",
+    chapters: 1,
+    cover: "cover.jpg",
+  },
 ];
 
 export const mangaBySlug = (slug: string) => MANGAS.find((m) => m.slug === slug);
