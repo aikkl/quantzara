@@ -214,20 +214,23 @@ async function build(p) {
 function frame() {
   requestAnimationFrame(frame);
   const t = clock.getElapsedTime(), vh = window.innerHeight;
+  // action time moves by the frame's time, at most 1/20 s: when building other panels stalls the page, an action pauses instead of skipping ahead
+  const dt = Math.min(0.05, Math.max(0, t - (frame.lastT ?? t))); frame.lastT = t;
   // a scene background leaves its colour as the clear colour: reset to transparent before wiping the whole canvas
   renderer.setClearColor(0x000000, 0); renderer.setScissorTest(false); renderer.clear(); renderer.setScissorTest(true);
   for (const p of panels) {
     const r = p.div.getBoundingClientRect();
     const near = r.bottom > -vh * 1.0 && r.top < vh * 2.5;
-    if (!near) { if (p.inst && (r.bottom < -vh * 5 || r.top > vh * 6)) { p.inst.dispose(); p.inst = null; p.placedAt = 0; p.div.classList.remove('ready'); } continue; }
+    if (!near) { p.seenAt = null; if (p.inst && (r.bottom < -vh * 5 || r.top > vh * 6)) { p.inst.dispose(); p.inst = null; p.placedAt = 0; p.div.classList.remove('ready'); } continue; }
     if (!p.inst) { if (!p.building && !p.failed && building < 2) build(p); continue; }
     // aim the camera first (update) and refresh its matrices, so letters land on the real projected heads and windows
     if (p.placedAt !== r.width) { p.inst.resize(r.width, r.height); p.inst.update(t); p.inst.camera.updateMatrixWorld(); placeLetters(p); p.placedAt = r.width; }
     if (r.bottom < 0 || r.top > vh) { p.seenAt = null; continue; }   // off screen: its action replays next time it comes into view
     // action panels start moving once they are well into view
-    if (p.seenAt == null && r.top < vh * 0.72 && r.bottom > vh * 0.28) p.seenAt = t;
+    if (p.seenAt == null && r.top < vh * 0.72 && r.bottom > vh * 0.28) { p.seenAt = t; p.lt = 0; }
+    else if (p.seenAt != null) p.lt += dt;
     p.inst.resize(r.width, r.height);
-    p.inst.update(t, p.seenAt == null ? 0 : t - p.seenAt);
+    p.inst.update(t, p.seenAt == null ? 0 : p.lt);
     renderer.setViewport(r.left, vh - r.bottom, r.width, r.height);
     renderer.setScissor(r.left, vh - r.bottom, r.width, r.height);
     renderer.render(p.inst.scene, p.inst.camera);
